@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { AppShell } from "@/components/app-shell";
 import {
-  AppShell,
   Badge,
   BadgeItem,
   Button,

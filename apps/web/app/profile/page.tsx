@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ChangeEvent } from "react";
-import { AppShell } from "@pcic/ui";
+import { AppShell } from "@/components/app-shell";
 
 const PROFILE_KEY = "pcic-profile";
 const DOMAIN_KEY = "pcic-selected-domain";

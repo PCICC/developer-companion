@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { AppShell, PageHeader, Card, CardContent, Button, Badge } from "@pcic/ui";
+import { AppShell } from "@/components/app-shell";
+import { PageHeader, Card, CardContent, Button, Badge } from "@pcic/ui";
 
 const leaderboard = [
   { rank: 1, name: "Learner 01", domain: "Code Crafters", points: 1250, approved: 12 },
