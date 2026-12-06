@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AppShell, PageHeader, Card, CardContent, Button, Badge } from "@pcic/ui";
+import { AppShell } from "@/components/app-shell";
+import { PageHeader, Card, CardContent, Button, Badge } from "@pcic/ui";
 
 type TaskStatus = "Pending" | "Submitted" | "Approved";
 
