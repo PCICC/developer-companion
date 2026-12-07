@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AppShell, PageHeader, Card, CardContent, Button, Badge } from "@pcic/ui";
+import { useAuth } from "../../lib/auth/auth-context";
 
 type TaskStatus = "Pending" | "Submitted" | "Approved";
 
@@ -42,6 +43,7 @@ const achievements = [
 ];
 
 export default function ProgressPage() {
+  const { name, role, isAuthenticated, signOut } = useAuth();
   const [domain, setDomain] = useState("");
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -87,7 +89,13 @@ export default function ProgressPage() {
 
   if (!loaded) {
     return (
-      <AppShell role="member">
+      <AppShell
+        name={name}
+        role={role}
+        pathname="/ranks"
+        isAuthenticated={isAuthenticated}
+        onSignOut={signOut}
+      >
         <div className="p-8 text-sm text-muted-foreground">Loading your progress...</div>
       </AppShell>
     );
@@ -95,7 +103,13 @@ export default function ProgressPage() {
 
   if (!domain) {
     return (
-      <AppShell role="member">
+      <AppShell
+        name={name}
+        role={role}
+        pathname="/ranks"
+        isAuthenticated={isAuthenticated}
+        onSignOut={signOut}
+      >
         <PageHeader
           title="Your Progress"
           description="Track your learning journey and achievements."
@@ -116,7 +130,13 @@ export default function ProgressPage() {
   }
 
   return (
-    <AppShell role="member">
+    <AppShell
+      name={name}
+      role={role}
+      pathname="/ranks"
+      isAuthenticated={isAuthenticated}
+      onSignOut={signOut}
+    >
       <div className="space-y-6">
         <PageHeader
           title="Your Progress"

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import Script from "next/script";
 
 import "./globals.css";
+import { AuthProvider } from "../lib/auth/auth-context";
 
 export const metadata: Metadata = {
   title: "PCIC Developer Companion",
@@ -27,7 +28,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Script id="pcic-theme-initialization" strategy="beforeInteractive">
           {themeScript}
         </Script>
-        {children}
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );

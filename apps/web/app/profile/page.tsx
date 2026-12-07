@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ChangeEvent } from "react";
-import { AppShell } from "@pcic/ui";
+import { AppShell, Button } from "@pcic/ui";
+import { useAuth } from "../../lib/auth/auth-context";
 
 const PROFILE_KEY = "pcic-profile";
 const DOMAIN_KEY = "pcic-selected-domain";
@@ -33,6 +34,7 @@ const inputClass =
   "mt-1.5 w-full rounded-xl border border-border bg-background px-3.5 py-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20";
 
 export default function ProfilePage() {
+  const { name: authName, email: authEmail, role, isAuthenticated, signOut } = useAuth();
   const [profile, setProfile] = useState<Profile>(emptyProfile);
   const [domain, setDomain] = useState("");
   const [theme, setTheme] = useState("light");
@@ -41,13 +43,26 @@ export default function ProfilePage() {
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    // Pre-fill name/email from auth if profile not yet saved
     try {
       const savedProfile = localStorage.getItem(PROFILE_KEY);
       const savedDomain = localStorage.getItem(DOMAIN_KEY);
       const savedTheme = localStorage.getItem(THEME_KEY) || "light";
 
       if (savedProfile) {
-        setProfile({ ...emptyProfile, ...JSON.parse(savedProfile) });
+        const parsed = JSON.parse(savedProfile) as Partial<Profile>;
+        setProfile({
+          ...emptyProfile,
+          name: authName || "",
+          email: authEmail || "",
+          ...parsed,
+        });
+      } else {
+        setProfile((p) => ({
+          ...p,
+          name: authName || "",
+          email: authEmail || "",
+        }));
       }
 
       setDomain(savedDomain || "");
@@ -58,7 +73,7 @@ export default function ProfilePage() {
     }
 
     setLoaded(true);
-  }, []);
+  }, [authName, authEmail]);
 
   function updateField(field: keyof Profile, value: string) {
     setProfile((current) => ({ ...current, [field]: value }));
@@ -117,7 +132,13 @@ export default function ProfilePage() {
 
   if (!loaded) {
     return (
-      <AppShell name="Student" role="member" pathname="/profile">
+      <AppShell
+        name={authName}
+        role={role}
+        pathname="/profile"
+        isAuthenticated={isAuthenticated}
+        onSignOut={signOut}
+      >
         <p className="text-sm text-muted-foreground">Loading your profile...</p>
       </AppShell>
     );
@@ -126,7 +147,13 @@ export default function ProfilePage() {
   const initials = profile.name.trim() ? profile.name.trim().charAt(0).toUpperCase() : "S";
 
   return (
-    <AppShell name={profile.name || "Student"} role="member" pathname="/profile">
+    <AppShell
+      name={profile.name || authName}
+      role={role}
+      pathname="/profile"
+      isAuthenticated={isAuthenticated}
+      onSignOut={signOut}
+    >
       <div className="mx-auto grid max-w-[1000px] gap-7">
         <header className="space-y-2">
           <p className="font-mono text-xs uppercase tracking-widest text-primary">Account</p>
@@ -336,6 +363,36 @@ export default function ProfilePage() {
                 )}
               </button>
             ))}
+          </div>
+        </section>
+
+        {/* Account & Authentication Section */}
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="font-heading text-xl font-semibold">Account & Authentication</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {isAuthenticated
+                  ? `Signed in as ${authEmail}`
+                  : "Sign in with your PCIC member credentials or create an account."}
+              </p>
+            </div>
+            <div>
+              {isAuthenticated ? (
+                <Button variant="alt" onClick={signOut}>
+                  Sign Out
+                </Button>
+              ) : (
+                <div className="flex gap-2">
+                  <a href="/login">
+                    <Button>Sign In</Button>
+                  </a>
+                  <a href="/signup">
+                    <Button variant="alt">Apply</Button>
+                  </a>
+                </div>
+              )}
+            </div>
           </div>
         </section>
       </div>
