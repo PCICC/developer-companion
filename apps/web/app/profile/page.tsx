@@ -1,5 +1,5 @@
 "use client";
-
+import { createClient } from "@/lib/supabase/client";
 import { useEffect, useRef, useState, type FormEvent, type ChangeEvent } from "react";
 import { AppShell } from "@pcic/ui";
 
@@ -41,23 +41,40 @@ export default function ProfilePage() {
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    try {
-      const savedProfile = localStorage.getItem(PROFILE_KEY);
-      const savedDomain = localStorage.getItem(DOMAIN_KEY);
-      const savedTheme = localStorage.getItem(THEME_KEY) || "light";
+    async function loadProfile() {
+      try {
+        const savedProfile = localStorage.getItem(PROFILE_KEY);
+        const savedDomain = localStorage.getItem(DOMAIN_KEY);
+        const savedTheme = localStorage.getItem(THEME_KEY) || "light";
 
-      if (savedProfile) {
-        setProfile({ ...emptyProfile, ...JSON.parse(savedProfile) });
+        const supabase = createClient();
+        const {
+          data: { user },
+          error,
+        } = await supabase.auth.getUser();
+
+        if (error) throw error;
+
+        const saved = savedProfile ? JSON.parse(savedProfile) : {};
+
+        setProfile({
+          ...emptyProfile,
+          ...saved,
+          name: saved.name || user?.user_metadata?.fullName || user?.user_metadata?.full_name || "",
+          email: saved.email || user?.email || "",
+        });
+
+        setDomain(savedDomain || "");
+        setTheme(savedTheme);
+        document.documentElement.setAttribute("data-theme", savedTheme);
+      } catch {
+        setMessage("Could not load your profile information.");
+      } finally {
+        setLoaded(true);
       }
-
-      setDomain(savedDomain || "");
-      setTheme(savedTheme);
-      document.documentElement.setAttribute("data-theme", savedTheme);
-    } catch {
-      setMessage("Some saved settings could not be loaded.");
     }
 
-    setLoaded(true);
+    loadProfile();
   }, []);
 
   function updateField(field: keyof Profile, value: string) {
