@@ -1,3 +1,4 @@
+import { ThemeProvider } from "@pcic/ui";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Script from "next/script";
@@ -27,7 +28,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Script id="pcic-theme-initialization" strategy="beforeInteractive">
           {themeScript}
         </Script>
-        {children}
+
+        <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>
   );

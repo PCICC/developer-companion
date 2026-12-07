@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ChangeEvent } from "react";
-import { AppShell } from "@pcic/ui";
+import { AppShell, useTheme } from "@pcic/ui";
 
 const PROFILE_KEY = "pcic-profile";
 const DOMAIN_KEY = "pcic-selected-domain";
-const THEME_KEY = "pcic-theme";
 
 interface Profile {
   name: string;
@@ -35,7 +34,7 @@ const inputClass =
 export default function ProfilePage() {
   const [profile, setProfile] = useState<Profile>(emptyProfile);
   const [domain, setDomain] = useState("");
-  const [theme, setTheme] = useState("light");
+  const { theme, setTheme } = useTheme();
   const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
@@ -44,15 +43,12 @@ export default function ProfilePage() {
     try {
       const savedProfile = localStorage.getItem(PROFILE_KEY);
       const savedDomain = localStorage.getItem(DOMAIN_KEY);
-      const savedTheme = localStorage.getItem(THEME_KEY) || "light";
 
       if (savedProfile) {
         setProfile({ ...emptyProfile, ...JSON.parse(savedProfile) });
       }
 
       setDomain(savedDomain || "");
-      setTheme(savedTheme);
-      document.documentElement.setAttribute("data-theme", savedTheme);
     } catch {
       setMessage("Some saved settings could not be loaded.");
     }
@@ -101,18 +97,6 @@ export default function ProfilePage() {
 
     reader.readAsDataURL(file);
     event.target.value = "";
-  }
-
-  function changeTheme(nextTheme: "light" | "dark") {
-    setTheme(nextTheme);
-    document.documentElement.setAttribute("data-theme", nextTheme);
-
-    try {
-      localStorage.setItem(THEME_KEY, nextTheme);
-      window.dispatchEvent(new Event("pcic-theme-updated"));
-    } catch {
-      setMessage("Could not save your appearance preference.");
-    }
   }
 
   if (!loaded) {
@@ -313,7 +297,7 @@ export default function ProfilePage() {
               <button
                 key={mode}
                 type="button"
-                onClick={() => changeTheme(mode)}
+                onClick={() => setTheme(mode)}
                 aria-pressed={theme === mode}
                 className={`rounded-xl border p-4 text-left transition ${
                   theme === mode

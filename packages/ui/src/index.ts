@@ -42,3 +42,4 @@ export { QueueItem } from "./components/pcic/queue-item";
 export { SidebarNav } from "./components/pcic/sidebar-nav";
 export { StreakSquares } from "./components/pcic/streak-squares";
 export { TrailChart } from "./components/pcic/trail-chart";
+export { ThemeProvider, useTheme } from "./providers/theme-provider";
