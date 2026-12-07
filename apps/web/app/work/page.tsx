@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AppShell } from "@/components/app-shell";
-import { PageHeader, Card, CardContent, Button, Badge } from "@pcic/ui";
+import { AppShell, PageHeader, Card, CardContent, Button, Badge } from "@pcic/ui";
+import { useAuth } from "../../lib/auth/auth-context";
 
 type TaskStatus = "Pending" | "Submitted" | "Approved";
 
@@ -76,6 +76,7 @@ const initialTasks: Task[] = [
 const filters = ["All", "Pending", "Submitted", "Approved"];
 
 export default function WorkPage() {
+  const { name, role, isAuthenticated, signOut } = useAuth();
   const [domain, setDomain] = useState<string | null>(null);
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [filter, setFilter] = useState("All");
@@ -135,7 +136,13 @@ export default function WorkPage() {
   if (!loaded) return null;
 
   return (
-    <AppShell role="member">
+    <AppShell
+      name={name}
+      role={role}
+      pathname="/work"
+      isAuthenticated={isAuthenticated}
+      onSignOut={signOut}
+    >
       <main className="mx-auto w-full max-w-7xl space-y-8 px-5 py-8 md:px-8">
         <PageHeader
           eyebrow="YOUR LEARNING ACTIVITIES"

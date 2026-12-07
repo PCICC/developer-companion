@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { AppShell } from "@/components/app-shell";
-import { PageHeader, Card, CardContent, Button, Badge } from "@pcic/ui";
+import { AppShell, PageHeader, Card, CardContent, Button, Badge } from "@pcic/ui";
+import { useAuth } from "../../lib/auth/auth-context";
 
 const leaderboard = [
   { rank: 1, name: "Learner 01", domain: "Code Crafters", points: 1250, approved: 12 },
@@ -76,13 +76,20 @@ const discussions = [
 ];
 
 export default function CommunityPage() {
+  const { name, role, isAuthenticated, signOut } = useAuth();
   const [activeTab, setActiveTab] = useState("All");
 
   const filteredDiscussions =
     activeTab === "All" ? discussions : discussions.filter((item) => item.category === activeTab);
 
   return (
-    <AppShell role="member">
+    <AppShell
+      name={name}
+      role={role}
+      pathname="/people"
+      isAuthenticated={isAuthenticated}
+      onSignOut={signOut}
+    >
       <div className="space-y-6">
         <PageHeader
           title="Community"
