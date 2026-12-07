@@ -97,6 +97,7 @@ export default function ProgressPage() {
     return (
       <AppShell role="member">
         <PageHeader
+          eyebrow="your progress"
           title="Your Progress"
           description="Track your learning journey and achievements."
         />
@@ -119,6 +120,7 @@ export default function ProgressPage() {
     <AppShell role="member">
       <div className="space-y-6">
         <PageHeader
+          eyebrow="YOUR PROGRESS"
           title="Your Progress"
           description="Monitor your achievements and growth in your selected learning domain."
         />
@@ -130,7 +132,7 @@ export default function ProgressPage() {
                 <p className="text-sm text-muted-foreground">Active learning domain</p>
                 <h2 className="mt-1 text-xl font-semibold">{domain}</h2>
               </div>
-              <Button variant="outline" onClick={() => (window.location.href = "/tracks")}>
+              <Button variant="alt" onClick={() => (window.location.href = "/tracks")}>
                 Change domain
               </Button>
             </div>
@@ -266,7 +268,7 @@ export default function ProgressPage() {
               </div>
             )}
 
-            <Button variant="outline" onClick={() => (window.location.href = "/work")}>
+            <Button variant="alt" onClick={() => (window.location.href = "/work")}>
               Go to Work
             </Button>
           </CardContent>
