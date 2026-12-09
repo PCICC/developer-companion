@@ -111,6 +111,7 @@ eligibilityRouter.post("/process", requireMember, async (req, res) => {
       fullName: member.full_name,
       status: decision.status,
       reason: decision.reason,
+      applicationId: decision.application_id,
     });
 
     const { error: sentError } = await admin

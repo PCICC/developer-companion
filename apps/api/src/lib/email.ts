@@ -3,6 +3,7 @@ interface EligibilityEmail {
   fullName: string;
   status: "approved" | "rejected";
   reason: string;
+  applicationId: string;
 }
 
 export async function sendEligibilityEmail({
@@ -10,6 +11,7 @@ export async function sendEligibilityEmail({
   fullName,
   status,
   reason,
+  applicationId,
 }: EligibilityEmail): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM_EMAIL;
@@ -49,6 +51,7 @@ Thank you for your interest in PCIC.`;
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
+      "Idempotency-Key": `pcic-eligibility-${status}-${applicationId}`,
     },
     body: JSON.stringify({
       from,
@@ -57,9 +60,11 @@ Thank you for your interest in PCIC.`;
       text: message,
     }),
   });
+  const result = await response.json();
+
+  console.log("Resend response:", result);
 
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`Resend email failed: ${error}`);
+    throw new Error(`Resend email failed: ${JSON.stringify(result)}`);
   }
 }
