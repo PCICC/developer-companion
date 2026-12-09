@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "./icon";
@@ -33,6 +33,8 @@ function AppShell({
   domain,
   collapsed,
   onCollapsedChange,
+  isAuthenticated,
+  onSignOut,
 }: {
   children: ReactNode;
   name?: string;
@@ -41,6 +43,8 @@ function AppShell({
   domain?: string;
   collapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
+  isAuthenticated?: boolean;
+  onSignOut?: () => void;
 }) {
   const [internalCollapsed, setInternalCollapsed] = useState(false);
   const [storageReady, setStorageReady] = useState(false);
@@ -172,18 +176,47 @@ function AppShell({
           </nav>
         </div>
 
-        <div
-          className={cn(
-            "mt-auto flex min-h-11 items-center rounded-[10px] text-sm font-semibold text-foreground transition-colors hover:bg-secondary max-[860px]:hidden",
-            isCollapsed ? "justify-center px-0" : "gap-3 px-3",
-          )}
-          title={isCollapsed ? displayName : undefined}
-        >
-          <span className="grid size-9 flex-none place-items-center rounded-full bg-secondary font-heading text-sm font-bold">
-            {displayName.charAt(0).toUpperCase()}
-          </span>
+        <div className="mt-auto flex flex-col gap-2 max-[860px]:hidden">
+          {isAuthenticated === false ? (
+            <a
+              href="/login"
+              className={cn(
+                "flex min-h-11 items-center justify-center rounded-[10px] bg-primary font-heading text-sm font-bold text-primary-foreground transition-opacity hover:opacity-90",
+                isCollapsed ? "px-0 text-xs" : "px-3",
+              )}
+            >
+              {isCollapsed ? "In" : "Sign In to PCIC"}
+            </a>
+          ) : (
+            <div
+              className={cn(
+                "flex min-h-11 items-center rounded-[10px] text-sm font-semibold text-foreground transition-colors hover:bg-secondary",
+                isCollapsed ? "justify-center px-0" : "justify-between px-3",
+              )}
+            >
+              <a
+                href="/profile"
+                className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden"
+                title={isCollapsed ? displayName : undefined}
+              >
+                <span className="grid size-9 flex-none place-items-center rounded-full bg-secondary font-heading text-sm font-bold">
+                  {displayName.charAt(0).toUpperCase()}
+                </span>
+                {!isCollapsed && <span className="min-w-0 truncate">{displayName}</span>}
+              </a>
 
-          {!isCollapsed && <span className="min-w-0 truncate">{displayName}</span>}
+              {!isCollapsed && onSignOut && (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  title="Sign out"
+                  className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-background hover:text-foreground"
+                >
+                  <Icon name="logout" className="size-4" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </aside>
 

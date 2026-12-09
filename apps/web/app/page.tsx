@@ -20,11 +20,12 @@ import {
   QueueItem,
   TrailChart,
 } from "@pcic/ui";
+import { useAuth } from "../lib/auth/auth-context";
 
 import { createClient } from "@/lib/supabase/client";
-
 export default function HomePage() {
   const router = useRouter();
+  const { name, role, domain, isAuthenticated, signOut } = useAuth();
   const [completed, setCompleted] = useState(false);
   const [selectedTask, setSelectedTask] = useState("task-2");
   const [checkingAccess, setCheckingAccess] = useState(true);
@@ -90,15 +91,29 @@ export default function HomePage() {
   }
 
   return (
-    <AppShell name="Student" role="member" pathname="/">
+    <AppShell
+      name={name}
+      role={role}
+      domain={domain}
+      pathname="/"
+      isAuthenticated={isAuthenticated}
+      onSignOut={signOut}
+    >
       <PageHeader
         eyebrow="Student dashboard"
         title="Your learning journey"
         description="Keep learning, building, and making progress."
         actions={
-          <Button variant="alt" onClick={() => window.location.reload()}>
-            Refresh
-          </Button>
+          <div className="flex gap-2">
+            {!isAuthenticated && (
+              <a href="/login">
+                <Button>Sign In</Button>
+              </a>
+            )}
+            <Button variant="alt" onClick={() => window.location.reload()}>
+              Refresh
+            </Button>
+          </div>
         }
       />
 
@@ -106,7 +121,7 @@ export default function HomePage() {
         eyebrow="Your journey"
         title={
           <>
-            Welcome back, <em>Student.</em>
+            Welcome back, <em>{name}.</em>
           </>
         }
         description="Your next step is ready. Keep building your skills one task at a time."

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AppShell, PageHeader, Card, CardContent, Button } from "@pcic/ui";
+import { useAuth } from "../../lib/auth/auth-context";
 
 const tracks = [
   {
@@ -35,6 +36,7 @@ const categories = ["All", "Code Crafters", "Data Science", "Cyber Security"];
 const STORAGE_KEY = "pcic-selected-domain";
 
 export default function TracksPage() {
+  const { name, role, isAuthenticated, signOut } = useAuth();
   const [category, setCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [selectedDomain, setSelectedDomain] = useState<string | null>(null);
@@ -75,7 +77,13 @@ export default function TracksPage() {
   }
 
   return (
-    <AppShell role="member">
+    <AppShell
+      name={name}
+      role={role}
+      pathname="/tracks"
+      isAuthenticated={isAuthenticated}
+      onSignOut={signOut}
+    >
       <main className="mx-auto w-full max-w-7xl space-y-8 px-5 py-8 md:px-8">
         <PageHeader
           eyebrow="YOUR LEARNING JOURNEY"

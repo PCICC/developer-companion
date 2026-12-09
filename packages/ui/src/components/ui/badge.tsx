@@ -13,6 +13,8 @@ const badgeVariants = cva(
         attn: "border-transparent bg-primary text-primary-foreground",
         wait: "border-muted-foreground text-foreground",
         mut: "border-border text-muted-foreground",
+        info: "border-muted-foreground text-foreground",
+        secondary: "border-border text-muted-foreground",
       },
     },
     defaultVariants: { variant: "default" },
@@ -21,7 +23,15 @@ const badgeVariants = cva(
 
 type BadgeProps = HTMLAttributes<HTMLSpanElement> & VariantProps<typeof badgeVariants>;
 
-const glyphs = { default: "✓", ok: "✓", attn: "!", wait: "…", mut: "·" } as const;
+const glyphs = {
+  default: "✓",
+  ok: "✓",
+  attn: "!",
+  wait: "…",
+  mut: "·",
+  info: "i",
+  secondary: "·",
+} as const;
 
 function Badge({ children, className, variant = "default", ...props }: BadgeProps) {
   const safeVariant = variant ?? "default";
