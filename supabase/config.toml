@@ -238,15 +238,24 @@ otp_expiry = 3600
 subject = "Your PCIC verification code"
 content_path = "./supabase/templates/confirmation.html"
 
-# Use a production-ready SMTP server
+# Sign-in OTP email (signInWithOtp). Uses {{ .Token }} so users get a 6-digit
+# code instead of a clickable magic link.
+[auth.email.template.magic_link]
+subject = "Your PCIC sign-in code"
+content_path = "./supabase/templates/magic_link.html"
+
+# Route auth emails through Resend (SMTP). Left disabled so local `supabase start`
+# keeps delivering to Mailpit (http://127.0.0.1:54324) without spending Resend quota.
+# The hosted project configures the same values under Auth -> SMTP in the dashboard.
+# Set RESEND_API_KEY in supabase/.env before enabling.
 # [auth.email.smtp]
 # enabled = true
-# host = "smtp.sendgrid.net"
-# port = 587
-# user = "apikey"
-# pass = "env(SENDGRID_API_KEY)"
-# admin_email = "admin@email.com"
-# sender_name = "Admin"
+# host = "smtp.resend.com"
+# port = 465
+# user = "resend"
+# pass = "env(RESEND_API_KEY)"
+# admin_email = "onboarding@resend.dev"
+# sender_name = "PCIC Developer Companion"
 
 # Uncomment to customize email template
 # [auth.email.template.invite]
