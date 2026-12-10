@@ -182,7 +182,7 @@ export default function WorkPage() {
                   </p>
                 </div>
                 <Button
-                  variant="outline"
+                  variant="alt"
                   onClick={() => {
                     window.location.href = "/tracks";
                   }}
@@ -255,7 +255,7 @@ export default function WorkPage() {
                         </div>
 
                         <Button
-                          variant="outline"
+                          variant="alt"
                           onClick={() => setExpandedTask(expandedTask === task.id ? null : task.id)}
                         >
                           {expandedTask === task.id ? "Hide details" : "View details"}

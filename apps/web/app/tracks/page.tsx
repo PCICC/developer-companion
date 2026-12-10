@@ -201,7 +201,7 @@ export default function TracksPage() {
                     <div className="mt-auto pt-6">
                       <Button
                         className="w-full"
-                        variant={isSelected ? "outline" : "default"}
+                        variant={isSelected ? "alt" : "default"}
                         disabled={!loaded}
                         onClick={() => chooseDomain(track.title)}
                       >

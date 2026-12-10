@@ -1,5 +1,5 @@
 "use client";
-
+import { createClient } from "@/lib/supabase/client";
 import { useEffect, useRef, useState, type FormEvent, type ChangeEvent } from "react";
 import { AppShell, Button } from "@pcic/ui";
 import { useAuth } from "../../lib/auth/auth-context";
@@ -40,54 +40,140 @@ export default function ProfilePage() {
   const [theme, setTheme] = useState("light");
   const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    // Pre-fill name/email from auth if profile not yet saved
-    try {
-      const savedProfile = localStorage.getItem(PROFILE_KEY);
-      const savedDomain = localStorage.getItem(DOMAIN_KEY);
-      const savedTheme = localStorage.getItem(THEME_KEY) || "light";
+    let cancelled = false;
 
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile) as Partial<Profile>;
+    async function loadProfile() {
+      try {
+        const savedProfile = localStorage.getItem(PROFILE_KEY);
+        const savedDomain = localStorage.getItem(DOMAIN_KEY);
+        const savedTheme = localStorage.getItem(THEME_KEY) || "light";
+
+        const supabase = createClient();
+
+        const {
+          data: { user },
+          error,
+        } = await supabase.auth.getUser();
+
+        if (error) throw error;
+
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+
+        const accessToken = session?.access_token;
+
+        if (!accessToken) {
+          throw new Error("Please log in to load your profile.");
+        }
+
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api/v1/profile`,
+          {
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+            },
+          },
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.message ?? "Could not load your profile.");
+        }
+        const saved = savedProfile ? (JSON.parse(savedProfile) as Partial<Profile>) : {};
+
+        if (cancelled) return;
+
         setProfile({
           ...emptyProfile,
-          name: authName || "",
-          email: authEmail || "",
-          ...parsed,
+          ...saved,
+          name:
+            saved.name ||
+            user?.user_metadata?.fullName ||
+            user?.user_metadata?.full_name ||
+            authName ||
+            "",
+          email: saved.email || user?.email || authEmail || "",
+          program: result.department || saved.program || "",
+          year: result.academicYear || saved.year || "",
         });
-      } else {
-        setProfile((p) => ({
-          ...p,
-          name: authName || "",
-          email: authEmail || "",
-        }));
-      }
 
-      setDomain(savedDomain || "");
-      setTheme(savedTheme);
-      document.documentElement.setAttribute("data-theme", savedTheme);
-    } catch {
-      setMessage("Some saved settings could not be loaded.");
+        setDomain(savedDomain || "");
+        setTheme(savedTheme);
+        document.documentElement.setAttribute("data-theme", savedTheme);
+      } catch {
+        if (!cancelled) {
+          setMessage("Could not load your profile information.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoaded(true);
+        }
+      }
     }
 
-    setLoaded(true);
+    void loadProfile();
+
+    return () => {
+      cancelled = true;
+    };
   }, [authName, authEmail]);
 
   function updateField(field: keyof Profile, value: string) {
     setProfile((current) => ({ ...current, [field]: value }));
   }
 
-  function handleSave(event: FormEvent<HTMLFormElement>) {
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setSaving(true);
+    setMessage("");
 
     try {
+      const supabase = createClient();
+
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      const accessToken = session?.access_token;
+
+      if (!accessToken) {
+        throw new Error("Please log in to save your profile.");
+      }
+
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api/v1/profile`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            department: profile.program,
+            academicYear: profile.year,
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message ?? "Could not save your profile.");
+      }
+
       localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
       window.dispatchEvent(new Event("pcic-profile-updated"));
       setMessage("Your profile has been saved successfully.");
-    } catch {
-      setMessage("Could not save your profile. Try a smaller photo.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not save your profile.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -320,9 +406,10 @@ export default function ProfilePage() {
             </p>
             <button
               type="submit"
+              disabled={saving}
               className="rounded-xl bg-solid px-6 py-3 text-sm font-bold text-solid-foreground transition hover:opacity-90"
             >
-              Save profile
+              {saving ? "Saving..." : "Save profile"}
             </button>
           </div>
         </form>
