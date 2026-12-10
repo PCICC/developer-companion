@@ -14,9 +14,11 @@ function LoginForm() {
     requestedNext.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : "/";
   const callbackError = searchParams.get("error");
 
-  const [mode, setMode] = useState<"password" | "magic-link">("password");
+  const [mode, setMode] = useState<"password" | "otp">("password");
+  const [otpStep, setOtpStep] = useState<"request" | "verify">("request");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [token, setToken] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState(
     callbackError ? "Authentication failed. Please try again." : "",
@@ -25,10 +27,50 @@ function LoginForm() {
 
   const supabase = createClient();
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  function resetMessages() {
     setErrorMessage("");
     setSuccessMessage("");
+  }
+
+  // Once a session exists (password or OTP), route by PCIC eligibility status.
+  async function routeAfterLogin(accessToken: string) {
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api/v1/eligibility/status`,
+      {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      },
+    );
+
+    if (response.status === 404) {
+      router.replace("/application-status");
+      router.refresh();
+      return;
+    }
+
+    if (!response.ok) {
+      await supabase.auth.signOut();
+      setErrorMessage("Could not verify your application status. Please try again.");
+      return;
+    }
+
+    const result = (await response.json()) as {
+      status?: string;
+    };
+
+    if (result.status === "approved") {
+      router.replace(nextUrl);
+    } else {
+      router.replace("/application-status");
+    }
+
+    router.refresh();
+  }
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    resetMessages();
     setLoading(true);
 
     const normalizedEmail = email.trim().toLowerCase();
@@ -63,52 +105,47 @@ function LoginForm() {
           return;
         }
 
-        const response = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api/v1/eligibility/status`,
-          {
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-            },
-          },
-        );
-
-        if (response.status === 404) {
-          router.replace("/application-status");
-          router.refresh();
-          return;
-        }
-
-        if (!response.ok) {
-          await supabase.auth.signOut();
-          setErrorMessage("Could not verify your application status. Please try again.");
-          return;
-        }
-
-        const result = (await response.json()) as {
-          status?: string;
-        };
-
-        if (result.status === "approved") {
-          router.replace(nextUrl);
-        } else {
-          router.replace("/application-status");
-        }
-
-        router.refresh();
-      } else {
+        await routeAfterLogin(accessToken);
+      } else if (otpStep === "request") {
+        // Send a 6-digit code. shouldCreateUser: false keeps sign-in from
+        // creating brand-new accounts (that's what /signup is for).
         const { error } = await supabase.auth.signInWithOtp({
           email: normalizedEmail,
           options: {
-            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextUrl)}`,
+            shouldCreateUser: false,
           },
         });
 
         if (error) {
-          setErrorMessage(error.message);
+          setErrorMessage("Could not send a code. Check the email address and try again.");
           return;
         }
 
-        setSuccessMessage("Check your inbox — we sent you a magic login link.");
+        setEmail(normalizedEmail);
+        setToken("");
+        setOtpStep("verify");
+        setSuccessMessage("We sent a 6-digit code to your email.");
+      } else {
+        const { data, error } = await supabase.auth.verifyOtp({
+          email: normalizedEmail,
+          token,
+          type: "email",
+        });
+
+        if (error) {
+          setErrorMessage("That code is wrong or has expired. Check it or request a new one.");
+          return;
+        }
+
+        const accessToken = data.session?.access_token;
+
+        if (!accessToken) {
+          setErrorMessage("Your login session could not be retrieved.");
+          await supabase.auth.signOut();
+          return;
+        }
+
+        await routeAfterLogin(accessToken);
       }
     } catch {
       setErrorMessage("Could not reach the server. Check your connection and try again.");
@@ -128,14 +165,15 @@ function LoginForm() {
         </p>
 
         <div className="mt-6 grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1">
-          {(["password", "magic-link"] as const).map((m) => (
+          {(["password", "otp"] as const).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => {
                 setMode(m);
-                setErrorMessage("");
-                setSuccessMessage("");
+                setOtpStep("request");
+                setToken("");
+                resetMessages();
               }}
               className={`rounded-lg py-2 text-sm font-semibold transition-all ${
                 mode === m
@@ -143,7 +181,7 @@ function LoginForm() {
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              {m === "password" ? "Password" : "Magic Link"}
+              {m === "password" ? "Password" : "Email Code"}
             </button>
           ))}
         </div>
@@ -171,7 +209,7 @@ function LoginForm() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              disabled={loading}
+              disabled={loading || (mode === "otp" && otpStep === "verify")}
             />
           </div>
 
@@ -199,9 +237,54 @@ function LoginForm() {
             </div>
           )}
 
-          <Button type="submit" className="mt-2 w-full" disabled={loading}>
-            {loading ? "Signing in…" : mode === "password" ? "Sign In" : "Send Magic Link"}
+          {mode === "otp" && otpStep === "verify" && (
+            <div>
+              <Label htmlFor="token">Verification code</Label>
+              <Input
+                id="token"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                placeholder="000000"
+                required
+                value={token}
+                onChange={(e) => setToken(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                disabled={loading}
+              />
+            </div>
+          )}
+
+          <Button
+            type="submit"
+            className="mt-2 w-full"
+            disabled={loading || (mode === "otp" && otpStep === "verify" && token.length !== 6)}
+          >
+            {loading
+              ? "Signing in…"
+              : mode === "password"
+                ? "Sign In"
+                : otpStep === "request"
+                  ? "Send Code"
+                  : "Verify and Sign In"}
           </Button>
+
+          {mode === "otp" && otpStep === "verify" && (
+            <Button
+              type="button"
+              variant="alt"
+              className="w-full"
+              disabled={loading}
+              onClick={() => {
+                setOtpStep("request");
+                setToken("");
+                resetMessages();
+              }}
+            >
+              Use a different email
+            </Button>
+          )}
         </form>
 
         <div className="mt-6 border-t border-border pt-5 text-center text-sm text-muted-foreground">
