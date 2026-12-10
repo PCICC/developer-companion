@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import {
   AppShell,
   Badge,
@@ -14,98 +13,51 @@ import {
   KeyValue,
   ListRow,
   Meta,
-  PageHeader,
   Progress,
-  QueueItem,
   TrailChart,
 } from "@pcic/ui";
 import { useAuth } from "../lib/auth/auth-context";
 
 export default function HomePage() {
   const { name, role, domain, isAuthenticated, signOut } = useAuth();
-  const [completed, setCompleted] = useState(false);
-  const [selectedTask, setSelectedTask] = useState("task-2");
+  const firstName = name?.trim().split(/\s+/)[0] || "Student";
+  const activeTrack = domain?.trim() || "Code Crafters";
 
   return (
     <AppShell
       name={name}
       role={role}
-      domain={domain}
+      domain={activeTrack}
       pathname="/"
       isAuthenticated={isAuthenticated}
       onSignOut={signOut}
     >
-      <PageHeader
-        eyebrow="Student dashboard"
-        title="Your learning journey"
-        description="Keep learning, building, and making progress."
-        actions={
-          <div className="flex gap-2">
-            {!isAuthenticated && (
-              <a href="/login">
-                <Button>Sign In</Button>
-              </a>
-            )}
-            <Button variant="alt" onClick={() => window.location.reload()}>
-              Refresh
-            </Button>
-          </div>
-        }
-      />
-
+      <p className="mb-2 font-mono text-xs uppercase tracking-widest text-muted-foreground">
+        Dashboard
+      </p>
       <Hero
-        eyebrow="Your journey"
         title={
           <>
-            Welcome back, <em>{name}.</em>
+            Welcome back, <em>{firstName}.</em>
           </>
         }
-        description="Your next step is ready. Keep building your skills one task at a time."
-        stats={[
-          { value: "2/4", label: "Tasks approved" },
-          { value: "7 days", label: "Next deadline" },
-          { value: "3", label: "New updates" },
-        ]}
+        description="Pick up right where you left off in your active track."
       />
 
-      <div className="grid gap-6 min-[1000px]:grid-cols-[1.7fr_1fr]">
-        <div className="grid content-start gap-6">
-          <Card className="border-2 border-primary">
-            <CardHeader>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Badge variant="attn">Next task</Badge>
-                <Meta>Due in 7 days</Meta>
+      <div className="mt-7 grid min-w-0 gap-6">
+        {/* Full-Width Learning Trail */}
+        <Card className="min-w-0">
+          <CardHeader className="pb-2">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <CardTitle>Your learning trail</CardTitle>
+                <Meta className="mt-0.5 block">{activeTrack} milestones</Meta>
               </div>
-              <CardTitle>Build a responsive web interface</CardTitle>
-              <Meta>Code Crafters · Task 3 of 4</Meta>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">
-                Create a responsive interface using the project requirements and demonstrate your
-                understanding of frontend development.
-              </p>
-              <div className="mt-4 flex flex-wrap gap-3">
-                <Button onClick={() => setSelectedTask("task-3")}>
-                  {selectedTask === "task-3" ? "Task selected" : "Start this task"}
-                </Button>
-                <Button variant="alt" onClick={() => setSelectedTask("task-2")}>
-                  View previous task
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <CardTitle>Your learning trail</CardTitle>
-                  <Meta>Code Crafters · 50% complete</Meta>
-                </div>
-                <Badge variant="wait">In progress</Badge>
-              </div>
-            </CardHeader>
-            <CardContent>
+              <Badge variant="wait">In progress</Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="overflow-x-auto pt-1 pb-4">
+            <div className="mx-auto max-w-3xl">
               <TrailChart
                 milestones={["Research", "Design", "Build", "Launch"]}
                 completedCount={1}
@@ -113,76 +65,57 @@ export default function HomePage() {
                 totalInCurrent={4}
                 showStart={false}
               />
-            </CardContent>
-          </Card>
+            </div>
+          </CardContent>
+        </Card>
 
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle>Upcoming deadlines</CardTitle>
-                <a href="/demo" className="text-sm font-semibold text-primary">
-                  View components
-                </a>
+        {/* Compact Next Task with aligned buttons */}
+        <Card className="min-w-0 border-2 border-primary">
+          <CardContent className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Badge variant="attn">Next task</Badge>
+                <Meta>Due in 7 days</Meta>
               </div>
-            </CardHeader>
-            <CardContent>
-              <ListRow>
-                <div className="min-w-0 flex-1">
-                  <b>Responsive web interface</b>
-                  <Meta>Code Crafters</Meta>
-                </div>
-                <Badge variant="attn">7 days</Badge>
-              </ListRow>
-              <ListRow>
-                <div className="min-w-0 flex-1">
-                  <b>Project documentation</b>
-                  <Meta>Code Crafters</Meta>
-                </div>
-                <Badge variant="wait">14 days</Badge>
-              </ListRow>
-            </CardContent>
-          </Card>
-        </div>
+              <h2 className="font-heading text-lg font-semibold leading-snug">
+                Build a responsive web interface
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Follow the task steps in your workspace, build the interface, and submit your work.
+              </p>
+            </div>
 
-        <div className="grid content-start gap-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>My task checklist</CardTitle>
-              <Meta>Track your current work</Meta>
-            </CardHeader>
-            <CardContent className="grid gap-3">
-              <QueueItem selected={completed} onClick={() => setCompleted(!completed)}>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold">Read the project brief</span>
-                  <Badge variant={completed ? "ok" : "wait"}>{completed ? "Done" : "To do"}</Badge>
-                </div>
-                <Meta>Understand the requirements · 15 min</Meta>
-              </QueueItem>
-              <QueueItem
-                selected={selectedTask === "task-2"}
-                onClick={() => setSelectedTask("task-2")}
+            <div className="flex shrink-0 flex-wrap items-center gap-2.5 sm:justify-end">
+              <Button
+                size="sm"
+                onClick={() => {
+                  window.location.href = "/work?focus=next";
+                }}
               >
-                <span className="font-semibold">Create wireframes</span>
-                <Meta>Plan the interface · 30 min</Meta>
-              </QueueItem>
-              <QueueItem
-                selected={selectedTask === "task-3"}
-                onClick={() => setSelectedTask("task-3")}
+                Start this task
+              </Button>
+              <Button
+                size="sm"
+                variant="alt"
+                onClick={() => {
+                  window.location.href = "/tracks";
+                }}
               >
-                <span className="font-semibold">Build the interface</span>
-                <Meta>Develop the responsive UI</Meta>
-              </QueueItem>
-            </CardContent>
-          </Card>
+                Explore tracks
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
 
-          <Card>
+        {/* Two-column row: Progress summary (left) & Announcements (right) matched in height */}
+        <div className="grid min-w-0 items-stretch gap-6 md:grid-cols-2">
+          <Card className="flex h-full min-w-0 flex-col">
             <CardHeader>
               <CardTitle>Progress summary</CardTitle>
             </CardHeader>
-            <CardContent className="grid gap-4">
+            <CardContent className="flex flex-1 flex-col justify-between gap-4">
               <KeyValue
                 items={[
-                  { label: "Learning track", value: "Code Crafters" },
                   { label: "Level", value: "Beginner" },
                   { label: "Approved tasks", value: "2 of 4" },
                   { label: "XP earned", value: "240 XP" },
@@ -190,7 +123,7 @@ export default function HomePage() {
               />
               <div>
                 <div className="mb-2 flex justify-between text-sm">
-                  <span>Overall progress</span>
+                  <span>Track completion</span>
                   <b>50%</b>
                 </div>
                 <Progress value={50} />
@@ -198,57 +131,47 @@ export default function HomePage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="flex h-full min-w-0 flex-col">
             <CardHeader>
               <CardTitle>Announcements</CardTitle>
             </CardHeader>
-            <CardContent>
-              <ListRow>
-                <div>
-                  <b>Weekly community update</b>
-                  <Meta>New learning opportunities</Meta>
+            <CardContent className="flex flex-1 flex-col justify-center divide-y divide-border">
+              <ListRow className="py-3">
+                <div className="min-w-0 flex-1 pr-3">
+                  <b className="block text-sm font-semibold">Weekly community update</b>
+                  <Meta className="mt-0.5 block">New learning opportunities</Meta>
                 </div>
-                <Badge variant="attn">New</Badge>
+                <Badge variant="attn" className="shrink-0">
+                  New
+                </Badge>
               </ListRow>
-              <ListRow>
-                <div>
-                  <b>Mentor office hours</b>
-                  <Meta>Session schedule available</Meta>
+              <ListRow className="py-3">
+                <div className="min-w-0 flex-1 pr-3">
+                  <b className="block text-sm font-semibold">Mentor office hours</b>
+                  <Meta className="mt-0.5 block">Session schedule available</Meta>
                 </div>
               </ListRow>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Achievements</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-4">
-              <BadgeItem title="Joined a learning track" earned />
-              <BadgeItem title="First task started" earned />
-              <BadgeItem title="First submission" />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Mentorship</CardTitle>
-              <Meta>Get guidance when you need it.</Meta>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">
-                Connect with a mentor for feedback, direction, and support.
-              </p>
-              <Button
-                className="mt-4"
-                variant="alt"
-                onClick={() => (window.location.href = "/demo")}
-              >
-                Explore the component demo
-              </Button>
             </CardContent>
           </Card>
         </div>
+
+        {/* Achievements below */}
+        <Card className="min-w-0">
+          <CardHeader className="flex flex-row items-center justify-between gap-3">
+            <CardTitle>Achievements</CardTitle>
+            <a
+              href="/profile"
+              className="text-xs font-semibold text-primary underline-offset-4 hover:underline"
+            >
+              View all badges →
+            </a>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-3">
+            <BadgeItem title="Joined a learning track" earned />
+            <BadgeItem title="First task started" earned />
+            <BadgeItem title="First submission" />
+          </CardContent>
+        </Card>
       </div>
     </AppShell>
   );

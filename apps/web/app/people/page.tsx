@@ -1,86 +1,112 @@
 "use client";
 
-import { useState } from "react";
-import { AppShell, PageHeader, Card, CardContent, Button, Badge } from "@pcic/ui";
+import { useMemo, useState } from "react";
+import { AppShell, Badge, Button, Card, CardContent, PageHeader } from "@pcic/ui";
 import { useAuth } from "../../lib/auth/auth-context";
 
-const leaderboard = [
-  { rank: 1, name: "Learner 01", domain: "Code Crafters", points: 1250, approved: 12 },
-  { rank: 2, name: "Learner 02", domain: "Data Science", points: 1100, approved: 10 },
-  { rank: 3, name: "Learner 03", domain: "Cyber Security", points: 980, approved: 9 },
-  { rank: 4, name: "Learner 04", domain: "Code Crafters", points: 850, approved: 8 },
-  { rank: 5, name: "Learner 05", domain: "Data Science", points: 760, approved: 7 },
-  { rank: 6, name: "Learner 06", domain: "Cyber Security", points: 690, approved: 6 },
-];
+interface Person {
+  id: string;
+  name: string;
+  role: "Mentor" | "Peer";
+  track: "Code Crafters" | "Data Science" | "Cyber Security";
+  focus: string;
+  availability: string;
+  bio: string;
+}
 
-const announcements = [
+const PEOPLE: Person[] = [
   {
-    category: "Community update",
-    date: "November 10, 2026",
-    title: "Welcome to the PCIC learning community",
-    description:
-      "Connect with fellow learners, share your progress, exchange ideas, and support one another throughout your learning journey.",
+    id: "p1",
+    name: "Abel Tadesse",
+    role: "Mentor",
+    track: "Code Crafters",
+    focus: "Full-Stack Web & System Design",
+    availability: "Thu · 4:00 PM",
+    bio: "Helps members structure frontend architecture, debug APIs, and review milestone submissions.",
   },
   {
-    category: "Learning opportunity",
-    date: "November 11, 2026",
-    title: "Share what you are building",
-    description:
-      "Use the community to discuss your projects, share useful resources, and learn from the experiences of other students.",
-  },
-];
-
-const activities = [
-  {
-    title: "Project Showcase",
-    type: "Community activity",
-    description:
-      "Present your work, explain the problem you are solving, and receive constructive feedback from fellow learners.",
-    date: "Coming soon",
+    id: "p2",
+    name: "Sara Mekonnen",
+    role: "Mentor",
+    track: "Data Science",
+    focus: "Applied ML & Data Storytelling",
+    availability: "Wed · 5:00 PM",
+    bio: "Guides learners on exploratory analysis, feature engineering, and clear visual reporting.",
   },
   {
-    title: "Peer Learning Session",
-    type: "Learning activity",
-    description:
-      "Collaborate with other students, exchange knowledge, and work through challenging concepts together.",
-    date: "Coming soon",
+    id: "p3",
+    name: "Robel Gebremedhin",
+    role: "Mentor",
+    track: "Cyber Security",
+    focus: "Network Defense & AppSec",
+    availability: "Fri · 3:30 PM",
+    bio: "Supports members with threat modeling, Linux security fundamentals, and safe lab setups.",
   },
   {
-    title: "Knowledge Sharing",
-    type: "Community activity",
-    description:
-      "Share tutorials, useful tools, learning resources, and insights related to your domain.",
-    date: "Ongoing",
-  },
-];
-
-const discussions = [
-  {
-    title: "What are you currently learning?",
-    description:
-      "Share the topic or concept you are working on and what you have discovered so far.",
-    category: "Learning",
+    id: "p4",
+    name: "Hanna Bekele",
+    role: "Peer",
+    track: "Code Crafters",
+    focus: "Responsive UI & TypeScript",
+    availability: "Open to pair",
+    bio: "Currently building the responsive interface milestone and happy to review layout pull requests.",
   },
   {
-    title: "What problem are you solving with your project?",
-    description:
-      "Talk about your project idea, the problem behind it, and the solution you are developing.",
-    category: "Projects",
+    id: "p5",
+    name: "Dawit Tadesse",
+    role: "Peer",
+    track: "Data Science",
+    focus: "Python & Statistical Analysis",
+    availability: "Study group · Sat",
+    bio: "Working through dataset cleaning and visualization exercises with fellow Data Science members.",
   },
   {
-    title: "Share a resource that helped you",
-    description:
-      "Recommend a tutorial, article, documentation page, or tool that helped you understand something.",
-    category: "Resources",
+    id: "p6",
+    name: "Selamawit Girma",
+    role: "Peer",
+    track: "Cyber Security",
+    focus: "Packet Analysis & Firewalls",
+    availability: "Open to pair",
+    bio: "Exploring network security assessments and sharing lab walkthrough notes with the track.",
   },
 ];
 
-export default function CommunityPage() {
+const SESSIONS = [
+  {
+    tag: "Live session",
+    schedule: "Saturday · 2:00 PM",
+    title: "Peer Learning & Code Review",
+    description:
+      "Bring a task you are currently working through, pair up with peers in your track, and unblock issues together.",
+  },
+  {
+    tag: "Showcase",
+    schedule: "Bi-weekly · Friday",
+    title: "Member Project Showcase",
+    description:
+      "Demo completed track builds, explain design decisions, and get practical feedback from mentors.",
+  },
+];
+
+const TRACK_FILTERS = ["Code Crafters", "Data Science", "Cyber Security"] as const;
+
+export default function PeoplePage() {
   const { name, role, isAuthenticated, signOut } = useAuth();
-  const [activeTab, setActiveTab] = useState("All");
+  const [trackFilter, setTrackFilter] = useState<(typeof TRACK_FILTERS)[number]>("Code Crafters");
+  const [roleFilter, setRoleFilter] = useState<"Mentor" | "Peer">("Mentor");
+  const [connectedIds, setConnectedIds] = useState<Record<string, boolean>>({});
 
-  const filteredDiscussions =
-    activeTab === "All" ? discussions : discussions.filter((item) => item.category === activeTab);
+  const filteredPeople = useMemo(() => {
+    return PEOPLE.filter((person) => {
+      const matchesTrack = person.track === trackFilter;
+      const matchesRole = person.role === roleFilter;
+      return matchesTrack && matchesRole;
+    });
+  }, [trackFilter, roleFilter]);
+
+  function toggleConnect(id: string) {
+    setConnectedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
 
   return (
     <AppShell
@@ -90,218 +116,148 @@ export default function CommunityPage() {
       isAuthenticated={isAuthenticated}
       onSignOut={signOut}
     >
-      <div className="space-y-6">
+      <div className="space-y-7">
         <PageHeader
-          title="Community"
-          description="Connect, collaborate, share knowledge, and grow together with the PCIC learning community."
+          eyebrow="Club Network"
+          title="Mentors & peers"
+          description="Find track mentors for guidance, connect with fellow builders, and join upcoming club sessions."
         />
 
-        {/* Community Welcome */}
-        <Card>
-          <CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
-            <div className="max-w-xl space-y-2">
-              <Badge variant="ok">PCIC Learning Community</Badge>
-              <h2 className="text-xl font-semibold">Learning is better when we grow together.</h2>
-              <p className="text-sm leading-6 text-muted-foreground">
-                Connect with fellow learners, exchange ideas, showcase your projects, and contribute
-                to a supportive learning environment.
-              </p>
+        <section className="space-y-5">
+          <div className="flex flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {TRACK_FILTERS.map((track) => (
+                <button
+                  key={track}
+                  type="button"
+                  onClick={() => setTrackFilter(track)}
+                  className={`inline-flex h-8 items-center whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold transition ${
+                    trackFilter === track
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  }`}
+                >
+                  {track}
+                </button>
+              ))}
             </div>
-            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-muted text-3xl font-bold">
-              PCIC
-            </div>
-          </CardContent>
-        </Card>
 
-        {/* Community Leaderboard */}
-        <section className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-semibold">Community Leaderboard</h2>
-              <p className="text-sm text-muted-foreground">
-                Recognizing learners for their progress and achievements.
-              </p>
+            <div className="flex items-center gap-1.5">
+              {(["Mentor", "Peer"] as const).map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setRoleFilter(item)}
+                  className={`inline-flex h-8 items-center whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition ${
+                    roleFilter === item
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  }`}
+                >
+                  {`${item}s`}
+                </button>
+              ))}
             </div>
-            <Badge variant="info">Demo rankings</Badge>
           </div>
 
-          <Card>
-            <CardContent className="space-y-5 p-5">
-              {/* Top Three Learners */}
-              <div className="grid gap-3 sm:grid-cols-3">
-                {leaderboard.slice(0, 3).map((learner) => (
-                  <div
-                    key={learner.rank}
-                    className={`rounded-xl border p-4 ${
-                      learner.rank === 1 ? "border-primary/40 bg-primary/5" : "bg-muted/30"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-muted-foreground">
-                        {learner.rank === 1 ? "TOP PERFORMER" : `TOP ${learner.rank}`}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {filteredPeople.map((person) => {
+              const isConnected = !!connectedIds[person.id];
+
+              return (
+                <Card
+                  key={person.id}
+                  className="flex h-full flex-col border-border/80 hover:border-foreground/25"
+                >
+                  <CardContent className="flex flex-1 flex-col p-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge variant={person.role === "Mentor" ? "attn" : "wait"}>
+                        {person.role}
+                      </Badge>
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        {person.track}
                       </span>
-                      {learner.rank === 1 && <Badge variant="ok">Leader</Badge>}
                     </div>
 
-                    <h3 className="mt-4 text-lg font-semibold">{learner.name}</h3>
+                    <h2 className="mt-3 font-heading text-base font-semibold leading-snug">
+                      {person.name}
+                    </h2>
+                    <p className="mt-0.5 text-xs font-medium text-primary">{person.focus}</p>
 
-                    <p className="mt-1 text-xs text-muted-foreground">{learner.domain}</p>
-
-                    <p className="mt-4 text-2xl font-bold tabular-nums">
-                      {learner.points.toLocaleString()}
+                    <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
+                      {person.bio}
                     </p>
 
-                    <p className="text-xs text-muted-foreground">Total XP</p>
-                  </div>
-                ))}
-              </div>
+                    <div className="mt-auto pt-4">
+                      <div className="flex items-center justify-between gap-3 border-t border-border/70 pt-3">
+                        <div className="min-w-0 flex-1 text-xs">
+                          <span className="block text-[11px] text-muted-foreground">
+                            {person.role === "Mentor" ? "Office hours" : "Availability"}
+                          </span>
+                          <span className="whitespace-nowrap font-medium text-foreground">
+                            {person.availability}
+                          </span>
+                        </div>
 
-              {/* Three-column leaderboard */}
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-semibold">Learner rankings</h3>
-                  <span className="text-xs text-muted-foreground">Ordered by total XP</span>
-                </div>
-
-                <div className="hidden grid-cols-[1fr_130px_110px] gap-3 border-b px-3 py-2 text-xs font-medium text-muted-foreground sm:grid">
-                  <span>Learner</span>
-                  <span>Domain</span>
-                  <span className="text-right">XP</span>
-                </div>
-
-                {leaderboard.map((learner) => (
-                  <div
-                    key={learner.rank}
-                    className="grid grid-cols-[1fr_auto] items-center gap-3 rounded-lg border p-3 sm:grid-cols-[1fr_130px_110px]"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{learner.name}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {learner.approved} approved tasks
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground sm:hidden">
-                        {learner.domain}
-                      </p>
+                        <Button
+                          size="sm"
+                          variant={isConnected ? "alt" : "default"}
+                          className="h-7 shrink-0 whitespace-nowrap px-2.5 text-xs"
+                          onClick={() => toggleConnect(person.id)}
+                        >
+                          {isConnected
+                            ? person.role === "Mentor"
+                              ? "Requested"
+                              : "Connected"
+                            : person.role === "Mentor"
+                              ? "Request"
+                              : "Connect"}
+                        </Button>
+                      </div>
                     </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
 
-                    <span className="hidden text-xs text-muted-foreground sm:block">
-                      {learner.domain}
-                    </span>
-
-                    <span className="text-right text-sm font-semibold tabular-nums">
-                      {learner.points.toLocaleString()} XP
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <p className="text-xs leading-5 text-muted-foreground">
-                Rankings are illustrative demo data. Official rankings should be calculated from
-                verified student activity and approved submissions.
+          {filteredPeople.length === 0 && (
+            <div className="rounded-xl border border-dashed border-border p-10 text-center">
+              <h3 className="font-semibold">No matching members</h3>
+              <p className="mt-1.5 text-sm text-muted-foreground">
+                Try switching the track or role filter above.
               </p>
-            </CardContent>
-          </Card>
+            </div>
+          )}
         </section>
 
-        {/* Announcements */}
-        <section className="space-y-4">
+        <section className="space-y-3">
           <div>
-            <h2 className="text-lg font-semibold">Announcements</h2>
+            <h2 className="font-heading text-lg font-semibold">Upcoming club sessions</h2>
             <p className="text-sm text-muted-foreground">
-              Important updates and messages for the community.
+              Recurring touchpoints to demo builds and collaborate with peers.
             </p>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
-            {announcements.map((item) => (
-              <Card key={item.title}>
-                <CardContent className="space-y-3 p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Badge variant="info">{item.category}</Badge>
-                    <span className="text-xs text-muted-foreground">{item.date}</span>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {SESSIONS.map((session) => (
+              <Card key={session.title} className="border-border/80">
+                <CardContent className="space-y-2.5 p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant="ok">{session.tag}</Badge>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {session.schedule}
+                    </span>
                   </div>
-                  <h3 className="font-semibold">{item.title}</h3>
-                  <p className="text-sm leading-6 text-muted-foreground">{item.description}</p>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </section>
-
-        {/* Community Activities */}
-        <section className="space-y-4">
-          <div>
-            <h2 className="text-lg font-semibold">Community activities</h2>
-            <p className="text-sm text-muted-foreground">
-              Opportunities to participate and learn with others.
-            </p>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {activities.map((activity) => (
-              <Card key={activity.title}>
-                <CardContent className="flex h-full flex-col gap-3 p-5">
-                  <Badge variant="secondary">{activity.type}</Badge>
-                  <h3 className="font-semibold">{activity.title}</h3>
-                  <p className="flex-1 text-sm leading-6 text-muted-foreground">
-                    {activity.description}
+                  <h3 className="font-heading text-base font-semibold">{session.title}</h3>
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {session.description}
                   </p>
-                  <div className="border-t pt-3 text-xs text-muted-foreground">{activity.date}</div>
                 </CardContent>
               </Card>
             ))}
           </div>
         </section>
-
-        {/* Discussion Space */}
-        <section className="space-y-4">
-          <div>
-            <h2 className="text-lg font-semibold">Discussion space</h2>
-            <p className="text-sm text-muted-foreground">
-              Explore topics and conversation starters for the community.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {["All", "Learning", "Projects", "Resources"].map((tab) => (
-              <Button
-                key={tab}
-                size="sm"
-                variant={activeTab === tab ? "default" : "outline"}
-                onClick={() => setActiveTab(tab)}
-              >
-                {tab}
-              </Button>
-            ))}
-          </div>
-
-          <div className="space-y-3">
-            {filteredDiscussions.map((discussion) => (
-              <Card key={discussion.title}>
-                <CardContent className="flex flex-wrap items-start justify-between gap-3 p-5">
-                  <div className="max-w-2xl space-y-2">
-                    <h3 className="font-semibold">{discussion.title}</h3>
-                    <p className="text-sm leading-6 text-muted-foreground">
-                      {discussion.description}
-                    </p>
-                  </div>
-                  <Badge variant="secondary">{discussion.category}</Badge>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </section>
-
-        {/* Community Guidelines */}
-        <Card>
-          <CardContent className="space-y-3 p-5">
-            <h2 className="font-semibold">Be an active community member</h2>
-            <p className="text-sm leading-6 text-muted-foreground">
-              Support your peers, ask thoughtful questions, share what you learn, and contribute
-              positively to the PCIC community.
-            </p>
-          </CardContent>
-        </Card>
       </div>
     </AppShell>
   );

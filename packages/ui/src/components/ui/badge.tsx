@@ -23,21 +23,22 @@ const badgeVariants = cva(
 
 type BadgeProps = HTMLAttributes<HTMLSpanElement> & VariantProps<typeof badgeVariants>;
 
-const glyphs = {
+const glyphs: Record<NonNullable<BadgeProps["variant"]>, string> = {
   default: "✓",
   ok: "✓",
-  attn: "!",
-  wait: "…",
-  mut: "·",
+  attn: "",
+  wait: "",
+  mut: "",
   info: "i",
-  secondary: "·",
-} as const;
+  secondary: "",
+};
 
 function Badge({ children, className, variant = "default", ...props }: BadgeProps) {
   const safeVariant = variant ?? "default";
+  const glyph = glyphs[safeVariant];
   return (
     <span className={cn(badgeVariants({ className, variant: safeVariant }))} {...props}>
-      <span aria-hidden="true">{glyphs[safeVariant]}</span>
+      {glyph && <span aria-hidden="true">{glyph}</span>}
       {children}
     </span>
   );
