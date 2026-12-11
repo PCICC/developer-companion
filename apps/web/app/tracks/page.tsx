@@ -160,7 +160,7 @@ export default function TracksPage() {
                     ))}
                   </div>
 
-                  <div className="mt-auto flex items-center justify-between gap-3 border-t border-border/70 pt-4 mt-5">
+                  <div className="mt-5 flex items-center justify-between gap-3 border-t border-border/70 pt-4 mt-auto">
                     {isSelected ? (
                       <>
                         <span className="text-xs font-semibold text-primary">Selected domain</span>

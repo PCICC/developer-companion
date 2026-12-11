@@ -1,7 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { AppShell, Button, Card, CardContent } from "@pcic/ui";
+import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "../../lib/auth/auth-context";
 
 const PROFILE_KEY = "pcic-profile";
@@ -54,74 +62,161 @@ export default function ProfilePage() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    try {
-      const savedProfile = localStorage.getItem(PROFILE_KEY);
-      const savedDomain = localStorage.getItem(DOMAIN_KEY);
+    let cancelled = false;
 
-      const defaultHandle = (authName || "member").toLowerCase().replace(/[^a-z0-9]/g, "");
+    async function loadProfile() {
+      try {
+        const savedProfile = localStorage.getItem(PROFILE_KEY);
+        const savedDomain = localStorage.getItem(DOMAIN_KEY);
+        const saved = savedProfile ? (JSON.parse(savedProfile) as Partial<Profile>) : {};
 
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile) as Partial<Profile>;
+        const supabase = createClient();
+        const {
+          data: { user },
+          error,
+        } = await supabase.auth.getUser();
+
+        if (error) throw error;
+
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+
+        const accessToken = session?.access_token;
+
+        if (!accessToken) {
+          throw new Error("Please log in to load your profile.");
+        }
+
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api/v1/profile`,
+          {
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+            },
+          },
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.message ?? "Could not load your profile.");
+        }
+
+        if (cancelled) return;
+
+        const resolvedName =
+          saved.name ||
+          user?.user_metadata?.fullName ||
+          user?.user_metadata?.full_name ||
+          authName ||
+          "";
+        const defaultHandle = (resolvedName || "member")
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, "");
+
         setProfile({
           ...emptyProfile,
-          name: authName || "",
-          handle: defaultHandle,
-          email: authEmail || "",
-          ...parsed,
+          ...saved,
+          name: resolvedName,
+          handle: saved.handle || defaultHandle,
+          email: saved.email || user?.email || authEmail || "",
+          program: result.department || saved.program || "Computer Science",
+          year: result.academicYear || saved.year || "3rd year",
         });
-      } else {
-        setProfile((p) => ({
-          ...p,
-          name: authName || "",
-          handle: defaultHandle,
-          email: authEmail || "",
-        }));
-      }
 
-      if (
-        savedDomain &&
-        ["Code Crafters", "Data Science", "Cyber Security"].includes(savedDomain)
-      ) {
-        setDomain(savedDomain);
-      }
+        if (
+          savedDomain &&
+          ["Code Crafters", "Data Science", "Cyber Security"].includes(savedDomain)
+        ) {
+          setDomain(savedDomain);
+        }
 
-      const savedTasks = localStorage.getItem(TASKS_KEY);
-      if (savedTasks) {
-        const parsedTasks = JSON.parse(savedTasks);
-        if (Array.isArray(parsedTasks)) setTasks(parsedTasks);
-      }
+        const savedTasks = localStorage.getItem(TASKS_KEY);
+        if (savedTasks) {
+          const parsedTasks = JSON.parse(savedTasks);
+          if (Array.isArray(parsedTasks)) setTasks(parsedTasks);
+        }
 
-      const savedSteps = localStorage.getItem(STEPS_KEY);
-      if (savedSteps) {
-        const parsedSteps = JSON.parse(savedSteps);
-        if (parsedSteps && typeof parsedSteps === "object") {
-          setCompletedStepCount(Object.values(parsedSteps).filter(Boolean).length);
+        const savedSteps = localStorage.getItem(STEPS_KEY);
+        if (savedSteps) {
+          const parsedSteps = JSON.parse(savedSteps);
+          if (parsedSteps && typeof parsedSteps === "object") {
+            setCompletedStepCount(Object.values(parsedSteps).filter(Boolean).length);
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setMessage("Could not load your profile information.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoaded(true);
         }
       }
-    } catch {
-      setMessage("Some saved settings could not be loaded.");
     }
 
-    setLoaded(true);
+    void loadProfile();
+
+    return () => {
+      cancelled = true;
+    };
   }, [authName, authEmail]);
 
   function updateField(field: keyof Profile, value: string) {
     setProfile((current) => ({ ...current, [field]: value }));
   }
 
-  function handleSave(event: FormEvent<HTMLFormElement>) {
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setSaving(true);
+    setMessage("");
 
     try {
+      const supabase = createClient();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      const accessToken = session?.access_token;
+
+      if (!accessToken) {
+        throw new Error("Please log in to save your profile.");
+      }
+
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api/v1/profile`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            department: profile.program,
+            academicYear: profile.year,
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message ?? "Could not save your profile.");
+      }
+
       localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
       window.dispatchEvent(new Event("pcic-profile-updated"));
-      setMessage("Profile updated.");
+      setMessage("Your profile has been saved successfully.");
       setIsEditing(false);
-    } catch {
-      setMessage("Could not save your profile. Try a smaller photo.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not save your profile.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -462,8 +557,8 @@ export default function ProfilePage() {
                   <Button type="button" variant="alt" size="sm" onClick={() => setIsEditing(false)}>
                     Cancel
                   </Button>
-                  <Button type="submit" size="sm">
-                    Save changes
+                  <Button type="submit" size="sm" disabled={saving}>
+                    {saving ? "Saving..." : "Save changes"}
                   </Button>
                 </div>
               </form>

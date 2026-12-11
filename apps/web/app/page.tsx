@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   AppShell,
   Badge,
@@ -17,11 +19,75 @@ import {
   TrailChart,
 } from "@pcic/ui";
 import { useAuth } from "../lib/auth/auth-context";
+import { createClient } from "@/lib/supabase/client";
 
 export default function HomePage() {
+  const router = useRouter();
   const { name, role, domain, isAuthenticated, signOut } = useAuth();
   const firstName = name?.trim().split(/\s+/)[0] || "Student";
   const activeTrack = domain?.trim() || "Code Crafters";
+
+  const [checkingAccess, setCheckingAccess] = useState(true);
+  const [authorized, setAuthorized] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function checkAccess() {
+      try {
+        const supabase = createClient();
+        const { data } = await supabase.auth.getSession();
+        const accessToken = data.session?.access_token;
+
+        if (!accessToken) {
+          router.replace("/login");
+          return;
+        }
+
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api/v1/eligibility/status`,
+          {
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          if (response.status === 401) {
+            router.replace("/login");
+          } else {
+            router.replace("/application-status");
+          }
+          return;
+        }
+
+        const result = (await response.json()) as {
+          status?: string;
+        };
+
+        if (result.status === "approved") {
+          if (!cancelled) setAuthorized(true);
+        } else {
+          router.replace("/application-status");
+        }
+      } catch {
+        router.replace("/login");
+      } finally {
+        if (!cancelled) setCheckingAccess(false);
+      }
+    }
+
+    void checkAccess();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+
+  if (checkingAccess || !authorized) {
+    return <main className="mx-auto max-w-md p-6">Checking your membership access...</main>;
+  }
 
   return (
     <AppShell

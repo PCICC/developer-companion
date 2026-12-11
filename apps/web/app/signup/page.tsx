@@ -76,6 +76,7 @@ export default function SignUpPage() {
     }
 
     setLoading(true);
+
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15_000);
 
@@ -96,6 +97,7 @@ export default function SignUpPage() {
       );
 
       const body = (await response.json()) as { message?: string };
+
       if (!response.ok) {
         setErrorMessage(body.message ?? "Something went wrong. Please try again.");
         return;
@@ -104,7 +106,7 @@ export default function SignUpPage() {
       try {
         localStorage.setItem("pcic-selected-domain", domain);
       } catch {
-        // Ignore localStorage write errors
+        // Ignore localStorage write errors.
       }
 
       setEmail(normalizedEmail);
@@ -124,10 +126,12 @@ export default function SignUpPage() {
   async function handleVerify(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErrorMessage("");
+    setNotice("");
     setLoading(true);
 
     try {
-      const { error: verifyError } = await supabase.auth.verifyOtp({
+      // Step 1: Verify the applicant's email.
+      const { data: verifyData, error: verifyError } = await supabase.auth.verifyOtp({
         email,
         token,
         type: "signup",
@@ -138,10 +142,51 @@ export default function SignUpPage() {
         return;
       }
 
-      router.replace("/");
+      // Step 2: Get the authenticated user's access token.
+      const accessToken = verifyData.session?.access_token;
+
+      if (!accessToken) {
+        setErrorMessage("Email verified, but your login session was not created. Please log in.");
+        return;
+      }
+
+      // Step 3: Ask the API to process PCIC eligibility.
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api/v1/eligibility/process`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+        },
+      );
+
+      const result = (await response.json()) as {
+        status?: string;
+        message?: string;
+      };
+
+      if (!response.ok) {
+        setErrorMessage(
+          result.message ??
+            "Your email is verified, but eligibility processing failed. Please try again later.",
+        );
+        return;
+      }
+
+      // Step 4: Redirect according to the application decision.
+      if (result.status === "approved") {
+        router.replace("/");
+      } else {
+        router.replace("/application-status");
+      }
+
       router.refresh();
     } catch {
-      setErrorMessage("Could not verify your code. Please try again.");
+      setErrorMessage(
+        "Could not complete verification and eligibility processing. Please try again.",
+      );
     } finally {
       setLoading(false);
     }
@@ -153,7 +198,11 @@ export default function SignUpPage() {
     setLoading(true);
 
     try {
-      const { error: resendError } = await supabase.auth.resend({ type: "signup", email });
+      const { error: resendError } = await supabase.auth.resend({
+        type: "signup",
+        email,
+      });
+
       if (resendError) {
         setErrorMessage("Could not send a new code. Please wait a moment and try again.");
       } else {
@@ -168,7 +217,6 @@ export default function SignUpPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      {/* Top nav bar — same as login */}
       <header className="border-b border-border bg-card px-6 py-4">
         <Link href="/" className="inline-flex items-center gap-3">
           <span className="grid size-9 place-items-center rounded-xl bg-hero font-heading text-lg font-bold text-white">
@@ -189,38 +237,35 @@ export default function SignUpPage() {
             href="/"
             className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground transition hover:text-foreground"
           >
-            ← Back to dashboard
+            ← Back to home
           </Link>
 
-          <Card className="border border-border shadow-lg">
-            <div className="h-1.5 w-full rounded-t-[inherit] bg-primary" />
-
+          <Card>
             {step === "form" ? (
               <>
                 <CardHeader className="text-center">
-                  <CardTitle className="font-heading text-2xl">Apply for Membership</CardTitle>
+                  <CardTitle className="font-heading text-2xl">Join PCIC</CardTitle>
                   <CardDescription>
-                    Join the club, pick your learning domain, and start building your portfolio.
+                    Create your account and submit your membership application.
                   </CardDescription>
                 </CardHeader>
 
                 <CardContent>
                   {errorMessage && (
-                    <div className="mb-5">
+                    <div className="mb-4">
                       <FieldError>{errorMessage}</FieldError>
                     </div>
                   )}
 
                   <form onSubmit={handleSignUp} className="space-y-4">
                     <div>
-                      <Label htmlFor="fullName" className="mt-0">
-                        Full Name *
-                      </Label>
+                      <Label htmlFor="fullName">Full name</Label>
                       <Input
                         id="fullName"
+                        name="fullName"
                         type="text"
-                        placeholder="Abebe Kebede"
                         autoComplete="name"
+                        placeholder="Enter your full name"
                         required
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
@@ -228,108 +273,87 @@ export default function SignUpPage() {
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <div>
-                        <Label htmlFor="email" className="mt-0">
-                          University Email *
-                        </Label>
-                        <Input
-                          id="email"
-                          type="email"
-                          placeholder="student@university.edu"
-                          autoComplete="email"
-                          required
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          disabled={loading}
-                        />
-                      </div>
-
-                      <div>
-                        <Label htmlFor="studentId" className="mt-0">
-                          Student ID *
-                        </Label>
-                        <Input
-                          id="studentId"
-                          type="text"
-                          placeholder="UGR/0000/15"
-                          autoComplete="off"
-                          required
-                          value={studentId}
-                          onChange={(e) => setStudentId(e.target.value)}
-                          disabled={loading}
-                        />
-                      </div>
+                    <div>
+                      <Label htmlFor="email">Email address</Label>
+                      <Input
+                        id="email"
+                        name="email"
+                        type="email"
+                        autoComplete="email"
+                        placeholder="Enter your email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        disabled={loading}
+                      />
                     </div>
 
                     <div>
-                      <Label className="mt-0">Primary Domain Track *</Label>
-                      <div className="mt-2 grid grid-cols-1 gap-2.5">
-                        {DOMAINS.map((d) => {
-                          const isSelected = domain === d.slug;
-                          return (
-                            <div
-                              key={d.slug}
-                              onClick={() => !loading && setDomain(d.slug)}
-                              className={`cursor-pointer rounded-xl border p-3.5 transition-all ${
-                                isSelected
-                                  ? "border-primary bg-primary/10 shadow-sm"
-                                  : "border-border hover:bg-secondary/50"
-                              }`}
-                            >
-                              <div className="flex items-center justify-between">
-                                <span className="font-heading font-semibold text-foreground">
-                                  {d.name}
-                                </span>
-                                {isSelected && (
-                                  <span className="font-mono text-xs font-bold text-primary">
-                                    ✓ Selected
-                                  </span>
-                                )}
-                              </div>
-                              <p className="mt-0.5 text-xs text-muted-foreground">
-                                {d.description}
-                              </p>
-                            </div>
-                          );
-                        })}
-                      </div>
+                      <Label htmlFor="studentId">Student ID</Label>
+                      <Input
+                        id="studentId"
+                        name="studentId"
+                        type="text"
+                        autoComplete="off"
+                        placeholder="Enter your student ID"
+                        required
+                        value={studentId}
+                        onChange={(e) => setStudentId(e.target.value)}
+                        disabled={loading}
+                      />
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <div>
-                        <Label htmlFor="password" className="mt-0">
-                          Password *
-                        </Label>
-                        <Input
-                          id="password"
-                          type="password"
-                          placeholder="At least 8 characters"
-                          autoComplete="new-password"
-                          minLength={8}
-                          required
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          disabled={loading}
-                        />
-                      </div>
+                    <div>
+                      <Label htmlFor="domain">Choose your learning domain</Label>
+                      <select
+                        id="domain"
+                        name="domain"
+                        value={domain}
+                        onChange={(e) => setDomain(e.target.value)}
+                        disabled={loading}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
+                      >
+                        {DOMAINS.map((item) => (
+                          <option key={item.slug} value={item.slug}>
+                            {item.name} — {item.description}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                      <div>
-                        <Label htmlFor="confirmPassword" className="mt-0">
-                          Confirm Password *
-                        </Label>
-                        <Input
-                          id="confirmPassword"
-                          type="password"
-                          placeholder="Re-enter password"
-                          autoComplete="new-password"
-                          minLength={8}
-                          required
-                          value={confirmPassword}
-                          onChange={(e) => setConfirmPassword(e.target.value)}
-                          disabled={loading}
-                        />
-                      </div>
+                    <div>
+                      <Label htmlFor="password">Password</Label>
+                      <Input
+                        id="password"
+                        name="password"
+                        type="password"
+                        autoComplete="new-password"
+                        minLength={8}
+                        placeholder="Create a password"
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        disabled={loading}
+                      />
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Use at least 8 characters.
+                      </p>
+                    </div>
+
+                    <div>
+                      <Label htmlFor="confirmPassword">Confirm password</Label>
+                      <Input
+                        id="confirmPassword"
+                        name="confirmPassword"
+                        type="password"
+                        autoComplete="new-password"
+                        minLength={8}
+                        placeholder="Re-enter password"
+                        required
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        disabled={loading}
+                      />
                     </div>
 
                     <Button type="submit" className="mt-6 w-full" disabled={loading}>
