@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   AppShell,
   Badge,
@@ -19,21 +20,100 @@ import {
   QueueItem,
   TrailChart,
 } from "@pcic/ui";
+import { useAuth } from "../lib/auth/auth-context";
 
+import { createClient } from "@/lib/supabase/client";
 export default function HomePage() {
+  const router = useRouter();
+  const { name, role, domain, isAuthenticated, signOut } = useAuth();
   const [completed, setCompleted] = useState(false);
   const [selectedTask, setSelectedTask] = useState("task-2");
+  const [checkingAccess, setCheckingAccess] = useState(true);
+  const [authorized, setAuthorized] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function checkAccess() {
+      try {
+        const supabase = createClient();
+        const { data } = await supabase.auth.getSession();
+        const accessToken = data.session?.access_token;
+
+        if (!accessToken) {
+          router.replace("/login");
+          return;
+        }
+
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api/v1/eligibility/status`,
+          {
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          if (response.status === 401) {
+            router.replace("/login");
+          } else {
+            router.replace("/application-status");
+          }
+          return;
+        }
+
+        const result = (await response.json()) as {
+          status?: string;
+        };
+
+        if (result.status === "approved") {
+          if (!cancelled) setAuthorized(true);
+        } else {
+          router.replace("/application-status");
+        }
+      } catch {
+        router.replace("/login");
+      } finally {
+        if (!cancelled) setCheckingAccess(false);
+      }
+    }
+
+    void checkAccess();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+
+  if (checkingAccess || !authorized) {
+    return <main className="mx-auto max-w-md p-6">Checking your membership access...</main>;
+  }
 
   return (
-    <AppShell name="Student" role="member" pathname="/">
+    <AppShell
+      name={name}
+      role={role}
+      domain={domain}
+      pathname="/"
+      isAuthenticated={isAuthenticated}
+      onSignOut={signOut}
+    >
       <PageHeader
         eyebrow="Student dashboard"
         title="Your learning journey"
         description="Keep learning, building, and making progress."
         actions={
-          <Button variant="alt" onClick={() => window.location.reload()}>
-            Refresh
-          </Button>
+          <div className="flex gap-2">
+            {!isAuthenticated && (
+              <a href="/login">
+                <Button>Sign In</Button>
+              </a>
+            )}
+            <Button variant="alt" onClick={() => window.location.reload()}>
+              Refresh
+            </Button>
+          </div>
         }
       />
 
@@ -41,7 +121,7 @@ export default function HomePage() {
         eyebrow="Your journey"
         title={
           <>
-            Welcome back, <em>Student.</em>
+            Welcome back, <em>{name}.</em>
           </>
         }
         description="Your next step is ready. Keep building your skills one task at a time."

@@ -11,6 +11,7 @@ const buttonVariants = cva(
       variant: {
         default: "border-primary bg-primary",
         alt: "border-foreground bg-transparent text-foreground",
+        outline: "border-foreground bg-transparent text-foreground",
         ghost:
           "border-transparent bg-transparent text-foreground underline underline-offset-4 hover:bg-transparent",
       },

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AppShell, PageHeader, Card, CardContent, Button, Badge } from "@pcic/ui";
+import { useAuth } from "../../lib/auth/auth-context";
 
 const leaderboard = [
   { rank: 1, name: "Learner 01", domain: "Code Crafters", points: 1250, approved: 12 },
@@ -75,15 +76,23 @@ const discussions = [
 ];
 
 export default function CommunityPage() {
+  const { name, role, isAuthenticated, signOut } = useAuth();
   const [activeTab, setActiveTab] = useState("All");
 
   const filteredDiscussions =
     activeTab === "All" ? discussions : discussions.filter((item) => item.category === activeTab);
 
   return (
-    <AppShell role="member">
+    <AppShell
+      name={name}
+      role={role}
+      pathname="/people"
+      isAuthenticated={isAuthenticated}
+      onSignOut={signOut}
+    >
       <div className="space-y-6">
         <PageHeader
+          eyebrow="PCIC COMMUNITY"
           title="Community"
           description="Connect, collaborate, share knowledge, and grow together with the PCIC learning community."
         />
@@ -114,7 +123,7 @@ export default function CommunityPage() {
                 Recognizing learners for their progress and achievements.
               </p>
             </div>
-            <Badge variant="info">Demo rankings</Badge>
+            <Badge variant="mut">Demo rankings</Badge>
           </div>
 
           <Card>
@@ -136,19 +145,17 @@ export default function CommunityPage() {
                     </div>
 
                     <h3 className="mt-4 text-lg font-semibold">{learner.name}</h3>
-
                     <p className="mt-1 text-xs text-muted-foreground">{learner.domain}</p>
 
                     <p className="mt-4 text-2xl font-bold tabular-nums">
                       {learner.points.toLocaleString()}
                     </p>
-
                     <p className="text-xs text-muted-foreground">Total XP</p>
                   </div>
                 ))}
               </div>
 
-              {/* Three-column leaderboard */}
+              {/* Learner Rankings */}
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-semibold">Learner rankings</h3>
@@ -209,7 +216,7 @@ export default function CommunityPage() {
               <Card key={item.title}>
                 <CardContent className="space-y-3 p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Badge variant="info">{item.category}</Badge>
+                    <Badge variant="mut">{item.category}</Badge>
                     <span className="text-xs text-muted-foreground">{item.date}</span>
                   </div>
                   <h3 className="font-semibold">{item.title}</h3>
@@ -233,7 +240,7 @@ export default function CommunityPage() {
             {activities.map((activity) => (
               <Card key={activity.title}>
                 <CardContent className="flex h-full flex-col gap-3 p-5">
-                  <Badge variant="secondary">{activity.type}</Badge>
+                  <Badge variant="mut">{activity.type}</Badge>
                   <h3 className="font-semibold">{activity.title}</h3>
                   <p className="flex-1 text-sm leading-6 text-muted-foreground">
                     {activity.description}
@@ -259,7 +266,7 @@ export default function CommunityPage() {
               <Button
                 key={tab}
                 size="sm"
-                variant={activeTab === tab ? "default" : "outline"}
+                variant={activeTab === tab ? "default" : "alt"}
                 onClick={() => setActiveTab(tab)}
               >
                 {tab}
@@ -277,7 +284,7 @@ export default function CommunityPage() {
                       {discussion.description}
                     </p>
                   </div>
-                  <Badge variant="secondary">{discussion.category}</Badge>
+                  <Badge variant="mut">{discussion.category}</Badge>
                 </CardContent>
               </Card>
             ))}

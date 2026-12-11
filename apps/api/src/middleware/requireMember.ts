@@ -3,8 +3,12 @@ import type { RequestHandler } from "express";
 import { admin } from "../lib/supabase";
 import { AppError } from "./error";
 
+/**
+ * Verifies the Supabase Bearer JWT, rejects deactivated accounts, and attaches
+ * `req.member` and `req.role` for downstream handlers.
+ */
 export const requireMember: RequestHandler = async (req, _res, next) => {
-  const token = req.headers.authorization?.replace(/^Bearer\s+/i, "");
+  const token = req.headers.authorization?.replace(/^Bearer\s+/i, "").trim();
   if (!token) {
     next(new AppError(401, "unauthenticated", "Sign in to continue."));
     return;
@@ -19,19 +23,18 @@ export const requireMember: RequestHandler = async (req, _res, next) => {
 
     const { data: member, error: memberError } = await admin
       .from("members")
-      .select("id, is_admin")
+      .select("id, status, is_admin")
       .eq("id", data.user.id)
-      .eq("status", "active")
       .maybeSingle();
 
     if (memberError) throw memberError;
-    if (!member) {
-      next(new AppError(403, "member_inactive", "An active member account is required."));
+    if (member?.status === "deactivated") {
+      next(new AppError(403, "account_deactivated", "Your account has been deactivated."));
       return;
     }
 
-    req.member = { id: member.id };
-    req.role = member.is_admin ? "admin" : "member";
+    req.member = { id: data.user.id };
+    req.role = member?.is_admin ? "admin" : "member";
     next();
   } catch (error) {
     next(error);

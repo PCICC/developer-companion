@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AppShell, PageHeader, Card, CardContent, Button, Badge } from "@pcic/ui";
+import { useAuth } from "../../lib/auth/auth-context";
 
 type TaskStatus = "Pending" | "Submitted" | "Approved";
 
@@ -42,6 +43,7 @@ const achievements = [
 ];
 
 export default function ProgressPage() {
+  const { name, role, isAuthenticated, signOut } = useAuth();
   const [domain, setDomain] = useState("");
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -74,20 +76,22 @@ export default function ProgressPage() {
   );
 
   const approved = domainTasks.filter((task) => task.status === "Approved").length;
-
   const submitted = domainTasks.filter((task) => task.status === "Submitted").length;
-
   const pending = domainTasks.filter((task) => task.status === "Pending").length;
-
   const total = domainTasks.length;
-
   const completion = total > 0 ? Math.round((approved / total) * 100) : 0;
 
   const submittedAchievements = domainTasks.filter((task) => task.status !== "Pending").length;
 
   if (!loaded) {
     return (
-      <AppShell role="member">
+      <AppShell
+        name={name}
+        role={role}
+        pathname="/ranks"
+        isAuthenticated={isAuthenticated}
+        onSignOut={signOut}
+      >
         <div className="p-8 text-sm text-muted-foreground">Loading your progress...</div>
       </AppShell>
     );
@@ -95,8 +99,15 @@ export default function ProgressPage() {
 
   if (!domain) {
     return (
-      <AppShell role="member">
+      <AppShell
+        name={name}
+        role={role}
+        pathname="/ranks"
+        isAuthenticated={isAuthenticated}
+        onSignOut={signOut}
+      >
         <PageHeader
+          eyebrow="LEARNING JOURNEY"
           title="Your Progress"
           description="Track your learning journey and achievements."
         />
@@ -116,9 +127,16 @@ export default function ProgressPage() {
   }
 
   return (
-    <AppShell role="member">
+    <AppShell
+      name={name}
+      role={role}
+      pathname="/ranks"
+      isAuthenticated={isAuthenticated}
+      onSignOut={signOut}
+    >
       <div className="space-y-6">
         <PageHeader
+          eyebrow="LEARNING JOURNEY"
           title="Your Progress"
           description="Monitor your achievements and growth in your selected learning domain."
         />
@@ -130,7 +148,7 @@ export default function ProgressPage() {
                 <p className="text-sm text-muted-foreground">Active learning domain</p>
                 <h2 className="mt-1 text-xl font-semibold">{domain}</h2>
               </div>
-              <Button variant="outline" onClick={() => (window.location.href = "/tracks")}>
+              <Button variant="alt" onClick={() => (window.location.href = "/tracks")}>
                 Change domain
               </Button>
             </div>
@@ -266,7 +284,7 @@ export default function ProgressPage() {
               </div>
             )}
 
-            <Button variant="outline" onClick={() => (window.location.href = "/work")}>
+            <Button variant="alt" onClick={() => (window.location.href = "/work")}>
               Go to Work
             </Button>
           </CardContent>

@@ -7,7 +7,7 @@ function PageHeader({
   description,
   actions,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
@@ -15,7 +15,7 @@ function PageHeader({
   return (
     <header className="mb-7 flex flex-col gap-5 sm:mb-8 lg:flex-row lg:items-end lg:justify-between">
       <div className="min-w-0 max-w-3xl">
-        <Eyebrow>{eyebrow}</Eyebrow>
+        {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
 
         <h1 className="mt-2 font-heading text-[clamp(1.85rem,3.5vw,2.65rem)] font-semibold leading-[1.12] tracking-[-0.035em] text-foreground">
           {title}
