@@ -259,7 +259,7 @@ function AppShell({
         </div>
       </aside>
 
-      <main className="min-w-0 w-full max-w-[1240px] px-5 pb-[72px] pt-4 sm:px-7 sm:pt-5 lg:px-10 max-[860px]:pb-24">
+      <main className="min-w-0 w-full max-w-none px-5 pb-[72px] pt-4 sm:px-7 sm:pt-5 lg:px-10 max-[860px]:pb-24">
         <header className="mb-5 flex items-center justify-between gap-3 max-[860px]:border-b max-[860px]:border-border/70 max-[860px]:pb-3">
           <a
             href="/"

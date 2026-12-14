@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { AppShell, Button, Card, CardContent } from "@pcic/ui";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "../../lib/auth/auth-context";
@@ -64,6 +57,7 @@ export default function ProfilePage() {
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const bioInput = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -115,9 +109,7 @@ export default function ProfilePage() {
           user?.user_metadata?.full_name ||
           authName ||
           "";
-        const defaultHandle = (resolvedName || "member")
-          .toLowerCase()
-          .replace(/[^a-z0-9]/g, "");
+        const defaultHandle = (resolvedName || "member").toLowerCase().replace(/[^a-z0-9]/g, "");
 
         setProfile({
           ...emptyProfile,
@@ -422,33 +414,6 @@ export default function ProfilePage() {
                 )}
               </div>
             </div>
-
-            <div
-              aria-hidden="true"
-              className="hidden shrink-0 grid-cols-3 gap-1.5 opacity-90 lg:grid"
-            >
-              <div className="size-11" />
-              <div className="grid size-11 place-items-center rounded-md bg-primary/85">
-                <span className="size-4 rounded-full bg-background" />
-              </div>
-              <div className="grid size-11 place-items-center rounded-md bg-foreground">
-                <span className="size-4 rounded-sm border-2 border-background" />
-              </div>
-              <div className="grid size-11 place-items-center rounded-md bg-secondary">
-                <span className="size-3 rounded-full bg-primary" />
-              </div>
-              <div className="size-11" />
-              <div className="grid size-11 place-items-center rounded-md bg-primary/25">
-                <span className="size-4 rounded-full bg-primary" />
-              </div>
-              <div className="grid size-11 place-items-center rounded-md bg-foreground/90">
-                <span className="size-3 rounded-full bg-primary" />
-              </div>
-              <div className="size-11" />
-              <div className="grid size-11 place-items-center rounded-md bg-secondary">
-                <span className="size-4 rotate-45 bg-foreground/70" />
-              </div>
-            </div>
           </div>
 
           {message && (
@@ -544,6 +509,7 @@ export default function ProfilePage() {
                   <label className="text-sm font-semibold sm:col-span-2">
                     About
                     <textarea
+                      ref={bioInput}
                       className={`${inputClass} min-h-24 resize-y`}
                       value={profile.bio}
                       onChange={(e) => updateField("bio", e.target.value)}
@@ -571,7 +537,13 @@ export default function ProfilePage() {
             <h2 className="font-mono text-base font-semibold tracking-tight">About</h2>
             <button
               type="button"
-              onClick={() => setIsEditing(true)}
+              onClick={() => {
+                setIsEditing(true);
+                requestAnimationFrame(() => {
+                  bioInput.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  bioInput.current?.focus();
+                });
+              }}
               aria-label="Edit about"
               className="text-xs font-medium text-muted-foreground hover:text-primary"
             >
