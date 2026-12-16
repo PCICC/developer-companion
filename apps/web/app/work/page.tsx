@@ -1,10 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AppShell, PageHeader, Card, CardContent, Button, Badge } from "@pcic/ui";
+import { AppShell, Badge, Button, Card, CardContent, PageHeader } from "@pcic/ui";
 import { useAuth } from "../../lib/auth/auth-context";
 
 type TaskStatus = "Pending" | "Submitted" | "Approved";
+
+interface TaskStep {
+  id: string;
+  title: string;
+  detail: string;
+  estimate: string;
+}
 
 interface Task {
   id: number;
@@ -13,10 +20,39 @@ interface Task {
   description: string;
   deadline: string;
   status: TaskStatus;
+  steps: TaskStep[];
 }
 
 const STORAGE_KEY = "pcic-selected-domain";
-const TASKS_STORAGE_KEY = "pcic-demo-tasks";
+const TASKS_STORAGE_KEY = "pcic-demo-tasks-v2";
+const STEPS_STORAGE_KEY = "pcic-task-steps-done";
+
+const defaultSteps: TaskStep[] = [
+  {
+    id: "brief",
+    title: "Read the project brief & acceptance criteria",
+    detail: "Confirm required features, inputs/outputs, and edge cases.",
+    estimate: "15 min",
+  },
+  {
+    id: "plan",
+    title: "Outline structure & wireframes",
+    detail: "Sketch the layout, states, and data flow before coding.",
+    estimate: "30 min",
+  },
+  {
+    id: "build",
+    title: "Implement & test the solution",
+    detail: "Build the core functionality and verify common scenarios.",
+    estimate: "60 min",
+  },
+  {
+    id: "review",
+    title: "Polish & prepare submission",
+    detail: "Clean up code/notes and double-check against task requirements.",
+    estimate: "15 min",
+  },
+];
 
 const initialTasks: Task[] = [
   {
@@ -27,6 +63,7 @@ const initialTasks: Task[] = [
       "Complete introductory programming exercises and demonstrate your problem-solving skills.",
     deadline: "December 05, 2026",
     status: "Pending",
+    steps: defaultSteps,
   },
   {
     id: 2,
@@ -36,67 +73,142 @@ const initialTasks: Task[] = [
       "Create a simple application that demonstrates your understanding of programming concepts.",
     deadline: "December 12, 2026",
     status: "Pending",
+    steps: defaultSteps,
   },
   {
     id: 3,
+    title: "Build a responsive web interface",
+    domain: "Code Crafters",
+    description:
+      "Create a responsive interface using the project requirements and demonstrate your understanding of frontend development.",
+    deadline: "December 17, 2026",
+    status: "Pending",
+    steps: [
+      {
+        id: "brief",
+        title: "Read the project brief",
+        detail: "Review layout expectations, breakpoints, and content sections.",
+        estimate: "15 min",
+      },
+      {
+        id: "wireframes",
+        title: "Create wireframes",
+        detail: "Plan desktop and mobile layout structure before styling.",
+        estimate: "30 min",
+      },
+      {
+        id: "build-ui",
+        title: "Build the responsive interface",
+        detail: "Implement components cleanly across desktop and mobile viewports.",
+        estimate: "60 min",
+      },
+      {
+        id: "verify",
+        title: "Check spacing, states & readiness",
+        detail: "Verify navigation, contrast, and interactive states before submitting.",
+        estimate: "15 min",
+      },
+    ],
+  },
+  {
+    id: 4,
     title: "Introduction to data analysis",
     domain: "Data Science",
     description: "Explore a dataset, identify meaningful patterns, and summarize your findings.",
     deadline: "December 05, 2026",
     status: "Pending",
+    steps: defaultSteps,
   },
   {
-    id: 4,
+    id: 5,
     title: "Data visualization exercise",
     domain: "Data Science",
     description: "Present useful insights from a dataset using appropriate visualization methods.",
     deadline: "December 12, 2026",
     status: "Pending",
+    steps: defaultSteps,
   },
   {
-    id: 5,
+    id: 6,
     title: "Cybersecurity fundamentals",
     domain: "Cyber Security",
     description:
       "Demonstrate your understanding of basic security principles and common digital threats.",
     deadline: "December 05, 2026",
     status: "Pending",
+    steps: defaultSteps,
   },
   {
-    id: 6,
+    id: 7,
     title: "Network security assessment",
     domain: "Cyber Security",
     description:
       "Explore basic network security concepts and identify common vulnerabilities in a safe learning environment.",
     deadline: "December 12, 2026",
     status: "Pending",
+    steps: defaultSteps,
   },
 ];
 
-const filters = ["All", "Pending", "Submitted", "Approved"];
+const filters = ["All", "Pending", "Submitted", "Approved"] as const;
 
 export default function WorkPage() {
   const { name, role, isAuthenticated, signOut } = useAuth();
-  const [domain, setDomain] = useState<string | null>(null);
+  const [domain, setDomain] = useState<string>("Code Crafters");
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
-  const [filter, setFilter] = useState("All");
+  const [filter, setFilter] = useState<(typeof filters)[number]>("All");
   const [expandedTask, setExpandedTask] = useState<number | null>(null);
+  const [doneSteps, setDoneSteps] = useState<Record<string, boolean>>({});
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    const savedDomain = window.localStorage.getItem(STORAGE_KEY);
-    const savedTasks = window.localStorage.getItem(TASKS_STORAGE_KEY);
+    let resolvedDomain = "Code Crafters";
+    try {
+      const savedDomain = window.localStorage.getItem(STORAGE_KEY);
+      if (
+        savedDomain &&
+        ["Code Crafters", "Data Science", "Cyber Security"].includes(savedDomain)
+      ) {
+        resolvedDomain = savedDomain;
+      }
+    } catch {
+      // Storage unavailable
+    }
+    setDomain(resolvedDomain);
 
-    if (savedDomain && ["Code Crafters", "Data Science", "Cyber Security"].includes(savedDomain)) {
-      setDomain(savedDomain);
+    let resolvedTasks = initialTasks;
+    try {
+      const savedTasks = window.localStorage.getItem(TASKS_STORAGE_KEY);
+      if (savedTasks) {
+        const parsed = JSON.parse(savedTasks);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          resolvedTasks = parsed;
+          setTasks(parsed);
+        }
+      }
+    } catch {
+      window.localStorage.removeItem(TASKS_STORAGE_KEY);
     }
 
-    if (savedTasks) {
-      try {
-        const parsed = JSON.parse(savedTasks);
-        if (Array.isArray(parsed)) setTasks(parsed);
-      } catch {
-        window.localStorage.removeItem(TASKS_STORAGE_KEY);
+    try {
+      const savedSteps = window.localStorage.getItem(STEPS_STORAGE_KEY);
+      if (savedSteps) {
+        const parsedSteps = JSON.parse(savedSteps);
+        if (parsedSteps && typeof parsedSteps === "object") {
+          setDoneSteps(parsedSteps);
+        }
+      }
+    } catch {
+      window.localStorage.removeItem(STEPS_STORAGE_KEY);
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("focus") === "next") {
+      const target =
+        resolvedTasks.find((t) => t.domain === resolvedDomain && t.status === "Pending") ??
+        resolvedTasks.find((t) => t.status === "Pending");
+      if (target) {
+        setExpandedTask(target.id);
       }
     }
 
@@ -120,6 +232,13 @@ export default function WorkPage() {
     Approved: domainTasks.filter((task) => task.status === "Approved").length,
   };
 
+  function toggleStep(taskId: number, stepId: string) {
+    const key = `${taskId}:${stepId}`;
+    const next = { ...doneSteps, [key]: !doneSteps[key] };
+    setDoneSteps(next);
+    window.localStorage.setItem(STEPS_STORAGE_KEY, JSON.stringify(next));
+  }
+
   function updateTaskStatus(id: number, status: TaskStatus) {
     const updated = tasks.map((task) => (task.id === id ? { ...task, status } : task));
 
@@ -139,174 +258,192 @@ export default function WorkPage() {
     <AppShell
       name={name}
       role={role}
+      domain={domain}
       pathname="/work"
       isAuthenticated={isAuthenticated}
       onSignOut={signOut}
     >
-      <main className="mx-auto w-full max-w-7xl space-y-8 px-5 py-8 md:px-8">
+      <div className="space-y-6">
         <PageHeader
-          eyebrow="YOUR LEARNING ACTIVITIES"
+          eyebrow={domain}
           title="Tasks & assignments"
-          description="Complete your assigned activities, submit your work, and monitor mentor feedback."
+          description="Work through each task step by step, submit your work, and track mentor feedback."
         />
 
-        {!domain ? (
-          <Card>
-            <CardContent className="p-8 text-center">
-              <h2 className="text-xl font-semibold">Choose your learning domain first</h2>
-              <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-muted-foreground">
-                Your assignments are organized according to your selected learning domain. Choose
-                one domain before accessing your tasks.
+        <section className="space-y-4">
+          <div className="space-y-3 border-b border-border pb-4">
+            <div>
+              <h2 className="font-heading text-lg font-semibold leading-tight">Your assignments</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Open any task to work through its checklist steps and submit when ready.
               </p>
-              <Button
-                className="mt-5"
-                onClick={() => {
-                  window.location.href = "/tracks";
-                }}
-              >
-                Explore learning domains
-              </Button>
-            </CardContent>
-          </Card>
-        ) : (
-          <>
-            <Card>
-              <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    YOUR ACTIVE LEARNING DOMAIN
-                  </p>
-                  <h2 className="mt-1 text-lg font-semibold">{domain}</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Showing assignments for your selected domain only.
-                  </p>
-                </div>
-                <Button
-                  variant="alt"
-                  onClick={() => {
-                    window.location.href = "/tracks";
-                  }}
-                >
-                  Change domain
-                </Button>
-              </CardContent>
-            </Card>
-
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              {[
-                { label: "Total tasks", value: counts.All },
-                { label: "Pending", value: counts.Pending },
-                { label: "Submitted", value: counts.Submitted },
-                { label: "Approved", value: counts.Approved },
-              ].map((item) => (
-                <Card key={item.label}>
-                  <CardContent className="p-5">
-                    <p className="text-sm text-muted-foreground">{item.label}</p>
-                    <p className="mt-2 text-3xl font-semibold tabular-nums">{item.value}</p>
-                  </CardContent>
-                </Card>
-              ))}
             </div>
 
-            <section className="space-y-5">
-              <div>
-                <h2 className="text-xl font-semibold">Your assignments</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Select an assignment to review its details and status.
-                </p>
-              </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {filters.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setFilter(item)}
+                  className={`inline-flex h-8 items-center whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold leading-none transition ${
+                    filter === item
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  }`}
+                >
+                  {item} ({counts[item]})
+                </button>
+              ))}
+            </div>
+          </div>
 
-              <div className="flex flex-wrap gap-2">
-                {filters.map((item) => (
-                  <button
-                    key={item}
-                    onClick={() => setFilter(item)}
-                    className={`rounded-full border px-4 py-2 text-sm font-medium transition ${
-                      filter === item
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border text-muted-foreground hover:bg-muted"
-                    }`}
-                  >
-                    {item} ({counts[item as keyof typeof counts]})
-                  </button>
-                ))}
-              </div>
+          <div className="space-y-3">
+            {filteredTasks.map((task) => {
+              const steps = task.steps?.length ? task.steps : defaultSteps;
+              const completedCount = steps.filter((s) => !!doneSteps[`${task.id}:${s.id}`]).length;
+              const isOpen = expandedTask === task.id;
 
-              <div className="space-y-3">
-                {filteredTasks.map((task) => (
-                  <Card key={task.id}>
-                    <CardContent className="p-5">
-                      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Badge variant={statusVariant(task.status)}>{task.status}</Badge>
-                            <span className="text-xs text-muted-foreground">{domain}</span>
-                          </div>
-
-                          <h3 className="mt-3 font-semibold">{task.title}</h3>
-
-                          <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                            {task.description}
-                          </p>
-
-                          <p className="mt-3 text-xs text-muted-foreground">
-                            Deadline: {task.deadline}
-                          </p>
+              return (
+                <Card
+                  key={task.id}
+                  className={isOpen ? "border-primary/60 shadow-xs" : "hover:border-foreground/20"}
+                >
+                  <CardContent className="p-5">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant={statusVariant(task.status)}>{task.status}</Badge>
+                          <span className="text-xs text-muted-foreground">
+                            {completedCount}/{steps.length} steps done
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            · Due {task.deadline}
+                          </span>
                         </div>
 
-                        <Button
-                          variant="alt"
-                          onClick={() => setExpandedTask(expandedTask === task.id ? null : task.id)}
-                        >
-                          {expandedTask === task.id ? "Hide details" : "View details"}
-                        </Button>
+                        <h3 className="mt-2.5 font-heading text-base font-semibold">
+                          {task.title}
+                        </h3>
+
+                        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                          {task.description}
+                        </p>
                       </div>
 
-                      {expandedTask === task.id && (
-                        <div className="mt-5 border-t pt-4">
-                          <p className="text-sm font-medium">Assignment instructions</p>
-                          <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                            Review the requirements, complete the assigned activity, and prepare
-                            your work for mentor review.
-                          </p>
+                      <Button
+                        size="sm"
+                        className="shrink-0"
+                        variant={isOpen ? "default" : "alt"}
+                        onClick={() => setExpandedTask(isOpen ? null : task.id)}
+                      >
+                        {isOpen ? "Hide workspace" : "Open workspace"}
+                      </Button>
+                    </div>
 
+                    {isOpen && (
+                      <div className="mt-5 space-y-4 border-t border-border pt-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-sm font-semibold">Current task steps</p>
+                          <span className="text-xs text-muted-foreground">
+                            {completedCount} of {steps.length} completed
+                          </span>
+                        </div>
+
+                        <div className="grid gap-2">
+                          {steps.map((step, index) => {
+                            const isDone = !!doneSteps[`${task.id}:${step.id}`];
+                            return (
+                              <button
+                                key={step.id}
+                                type="button"
+                                onClick={() => toggleStep(task.id, step.id)}
+                                className={`flex w-full items-start gap-3 rounded-[10px] border p-3 text-left transition ${
+                                  isDone
+                                    ? "border-primary/40 bg-primary/5"
+                                    : "border-border hover:bg-muted/60"
+                                }`}
+                              >
+                                <span
+                                  className={`mt-0.5 grid size-5 flex-none place-items-center rounded border text-xs font-semibold ${
+                                    isDone
+                                      ? "border-primary bg-primary text-primary-foreground"
+                                      : "border-muted-foreground/50 text-muted-foreground"
+                                  }`}
+                                >
+                                  {isDone ? "✓" : index + 1}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span
+                                      className={`text-sm font-semibold ${
+                                        isDone ? "line-through text-muted-foreground" : ""
+                                      }`}
+                                    >
+                                      {step.title}
+                                    </span>
+                                    <span className="shrink-0 text-xs text-muted-foreground">
+                                      {step.estimate}
+                                    </span>
+                                  </div>
+                                  <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+                                    {step.detail}
+                                  </p>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                           {task.status === "Pending" && (
                             <Button
-                              className="mt-4"
+                              size="sm"
                               onClick={() => updateTaskStatus(task.id, "Submitted")}
                             >
-                              Mark as submitted
+                              Mark task as submitted
                             </Button>
                           )}
 
                           {task.status === "Submitted" && (
-                            <p className="mt-4 text-sm text-muted-foreground">
-                              Your work is awaiting mentor review.
+                            <p className="text-sm text-muted-foreground">
+                              Submitted — awaiting mentor review.
                             </p>
                           )}
 
                           {task.status === "Approved" && (
-                            <p className="mt-4 text-sm font-medium">This task has been approved.</p>
+                            <p className="text-sm font-medium text-primary">Approved by mentor.</p>
                           )}
                         </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              );
+            })}
 
-                {filteredTasks.length === 0 && (
-                  <div className="rounded-xl border border-dashed p-10 text-center">
-                    <h3 className="font-semibold">No assignments found</h3>
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      There are no tasks in this status for your selected domain.
-                    </p>
-                  </div>
-                )}
+            {filteredTasks.length === 0 && (
+              <div className="rounded-xl border border-dashed border-border p-10 text-center">
+                <h3 className="font-semibold">No assignments in {filter}</h3>
+                <p className="mt-1.5 text-sm text-muted-foreground">
+                  Switch filter tabs above to view your other {domain} tasks.
+                </p>
               </div>
-            </section>
-          </>
-        )}
-      </main>
+            )}
+          </div>
+        </section>
+
+        <footer className="flex flex-col justify-between gap-3 rounded-xl border border-border/80 bg-card/60 px-5 py-3.5 text-sm sm:flex-row sm:items-center">
+          <p className="text-muted-foreground">
+            Active track: <strong className="font-semibold text-foreground">{domain}</strong>
+          </p>
+          <a
+            href="/tracks"
+            className="font-semibold text-primary underline-offset-4 hover:underline"
+          >
+            Change track →
+          </a>
+        </footer>
+      </div>
     </AppShell>
   );
 }

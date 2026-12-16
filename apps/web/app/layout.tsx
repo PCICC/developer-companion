@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import Script from "next/script";
 
 import "./globals.css";
 import { AuthProvider } from "../lib/auth/auth-context";
@@ -13,8 +12,12 @@ export const metadata: Metadata = {
 const themeScript = `
   (function () {
     try {
-      var theme = localStorage.getItem("pcic-theme") || "light";
-      document.documentElement.setAttribute("data-theme", theme);
+      var theme = localStorage.getItem("pcic-theme");
+      if (theme === "dark" || theme === "light") {
+        document.documentElement.setAttribute("data-theme", theme);
+      } else {
+        document.documentElement.setAttribute("data-theme", "light");
+      }
     } catch (error) {
       document.documentElement.setAttribute("data-theme", "light");
     }
@@ -24,10 +27,10 @@ const themeScript = `
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body>
-        <Script id="pcic-theme-initialization" strategy="beforeInteractive">
-          {themeScript}
-        </Script>
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

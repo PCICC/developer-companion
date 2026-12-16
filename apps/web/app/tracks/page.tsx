@@ -1,78 +1,80 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AppShell, PageHeader, Card, CardContent, Button } from "@pcic/ui";
+import { AppShell, Badge, Button, Card, CardContent, PageHeader } from "@pcic/ui";
 import { useAuth } from "../../lib/auth/auth-context";
 
 const tracks = [
   {
     id: 1,
+    code: "01",
     title: "Code Crafters",
-    category: "Code Crafters",
+    focus: "Software & Systems",
     description:
-      "Build programming knowledge, strengthen problem-solving skills, and develop practical software applications through structured learning.",
-    skills: ["Programming", "Problem Solving", "Software Development"],
+      "Build core programming fluency, algorithmic problem-solving, and practical software applications.",
+    skills: ["Programming", "Problem Solving", "Software Dev"],
   },
   {
     id: 2,
+    code: "02",
     title: "Data Science",
-    category: "Data Science",
+    focus: "Analytics & Modeling",
     description:
-      "Learn to work with data, discover meaningful patterns, and use analytical approaches to solve real-world problems.",
-    skills: ["Data Analysis", "Statistics", "Data Visualization"],
+      "Work with structured datasets, uncover patterns with statistics, and build clear analytical workflows.",
+    skills: ["Data Analysis", "Statistics", "Visualization"],
   },
   {
     id: 3,
+    code: "03",
     title: "Cyber Security",
-    category: "Cyber Security",
+    focus: "Defense & Networks",
     description:
-      "Explore cybersecurity principles, understand digital threats, and develop practical skills for protecting digital systems.",
-    skills: ["Security Fundamentals", "Networking", "Threat Awareness"],
+      "Understand system vulnerabilities, network fundamentals, and practical security defenses.",
+    skills: ["Security Basics", "Networking", "Threat Defense"],
   },
 ];
-
-const categories = ["All", "Code Crafters", "Data Science", "Cyber Security"];
 
 const STORAGE_KEY = "pcic-selected-domain";
 
 export default function TracksPage() {
   const { name, role, isAuthenticated, signOut } = useAuth();
-  const [category, setCategory] = useState("All");
   const [search, setSearch] = useState("");
-  const [selectedDomain, setSelectedDomain] = useState<string | null>(null);
+  const [selectedDomain, setSelectedDomain] = useState<string>("Code Crafters");
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    const savedDomain = window.localStorage.getItem(STORAGE_KEY);
-
-    if (savedDomain && tracks.some((track) => track.title === savedDomain)) {
-      setSelectedDomain(savedDomain);
+    try {
+      const savedDomain = window.localStorage.getItem(STORAGE_KEY);
+      if (savedDomain && tracks.some((track) => track.title === savedDomain)) {
+        setSelectedDomain(savedDomain);
+      }
+    } catch {
+      // Storage unavailable
     }
-
     setLoaded(true);
   }, []);
 
   const filteredTracks = useMemo(() => {
-    return tracks.filter((track) => {
-      const matchesCategory = category === "All" || track.category === category;
+    const query = search.trim().toLowerCase();
+    if (!query) return tracks;
 
-      const matchesSearch =
-        track.title.toLowerCase().includes(search.toLowerCase()) ||
-        track.description.toLowerCase().includes(search.toLowerCase()) ||
-        track.skills.some((skill) => skill.toLowerCase().includes(search.toLowerCase()));
-
-      return matchesCategory && matchesSearch;
-    });
-  }, [category, search]);
+    return tracks.filter(
+      (track) =>
+        track.title.toLowerCase().includes(query) ||
+        track.focus.toLowerCase().includes(query) ||
+        track.description.toLowerCase().includes(query) ||
+        track.skills.some((skill) => skill.toLowerCase().includes(query)),
+    );
+  }, [search]);
 
   function chooseDomain(domain: string) {
-    const message = selectedDomain
-      ? `Change your learning domain from ${selectedDomain} to ${domain}?`
-      : `Choose ${domain} as your learning domain?`;
+    if (domain === selectedDomain) return;
 
-    if (!window.confirm(message)) return;
-
-    window.localStorage.setItem(STORAGE_KEY, domain);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, domain);
+    } catch {
+      // Storage unavailable
+    }
     setSelectedDomain(domain);
   }
 
@@ -80,163 +82,128 @@ export default function TracksPage() {
     <AppShell
       name={name}
       role={role}
+      domain={selectedDomain}
       pathname="/tracks"
       isAuthenticated={isAuthenticated}
       onSignOut={signOut}
     >
-      <main className="mx-auto w-full max-w-7xl space-y-8 px-5 py-8 md:px-8">
+      <div className="space-y-6">
         <PageHeader
-          eyebrow="YOUR LEARNING JOURNEY"
-          title="Explore learning domains"
-          description="Choose one learning domain to begin your journey. Your tasks, progress, and learning activities will follow your selected domain."
+          eyebrow="Learning Tracks"
+          title="Choose your domain"
+          description="Your active domain shapes your tasks, milestones, and progress across the workspace."
         />
 
-        {loaded && selectedDomain && (
-          <Card>
-            <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Your selected domain
-                </p>
-                <h2 className="mt-1 text-lg font-semibold">{selectedDomain}</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Your learning activities will be organized around this domain.
-                </p>
-              </div>
-
-              <span className="inline-flex w-fit items-center rounded-full border px-3 py-1.5 text-xs font-medium">
-                Active selection
-              </span>
-            </CardContent>
-          </Card>
-        )}
-
-        <Card>
-          <CardContent className="flex flex-col gap-4 p-6 md:flex-row md:items-center md:justify-between">
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">FIND YOUR DIRECTION</p>
-              <h2 className="mt-2 text-xl font-semibold">Where would you like to grow?</h2>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Explore the three PCIC learning domains and select one.
-              </p>
-            </div>
-
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search learning domains..."
-              aria-label="Search learning domains"
-              className="h-12 w-full max-w-md rounded-lg border bg-background px-4 text-sm outline-none focus:ring-2 focus:ring-primary"
-            />
-          </CardContent>
-        </Card>
-
-        <section className="space-y-5">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div>
-              <h2 className="text-xl font-semibold">Available learning domains</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                You can actively follow one domain at a time.
-              </p>
-            </div>
-
-            <span className="text-sm text-muted-foreground">{filteredTracks.length} domains</span>
+        <div className="flex flex-col justify-between gap-3 border-b border-border pb-4 sm:flex-row sm:items-center">
+          <div className="flex flex-wrap items-center gap-2.5 text-sm text-muted-foreground">
+            <span>
+              {filteredTracks.length} of {tracks.length} tracks
+            </span>
+            {loaded && (
+              <>
+                <span>·</span>
+                <span>
+                  Active:{" "}
+                  <strong className="font-semibold text-foreground">{selectedDomain}</strong>
+                </span>
+              </>
+            )}
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            {categories.map((item) => (
-              <button
-                key={item}
-                onClick={() => setCategory(item)}
-                className={`rounded-full border px-4 py-2 text-sm font-medium transition ${
-                  category === item
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-background text-muted-foreground hover:bg-muted"
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Filter tracks..."
+            aria-label="Filter learning tracks"
+            className="h-9 w-full rounded-[10px] border border-border bg-card px-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20 sm:w-56"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {filteredTracks.map((track) => {
+            const isSelected = loaded && selectedDomain === track.title;
+
+            return (
+              <Card
+                key={track.id}
+                className={`flex h-full flex-col transition-colors ${
+                  isSelected
+                    ? "border-primary bg-card shadow-xs"
+                    : "bg-card/80 hover:border-foreground/25"
                 }`}
               >
-                {item}
-              </button>
-            ))}
-          </div>
+                <CardContent className="flex flex-1 flex-col p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-medium tracking-wider text-muted-foreground">
+                      {track.code} · {track.focus.toUpperCase()}
+                    </span>
+                    {isSelected && <Badge variant="attn">Active</Badge>}
+                  </div>
 
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {filteredTracks.map((track) => {
-              const isSelected = selectedDomain === track.title;
+                  <h2 className="mt-3 font-heading text-xl font-semibold tracking-tight">
+                    {track.title}
+                  </h2>
 
-              return (
-                <Card
-                  key={track.id}
-                  className={`flex h-full flex-col transition-shadow hover:shadow-md ${
-                    isSelected ? "border-primary ring-1 ring-primary" : ""
-                  }`}
-                >
-                  <CardContent className="flex flex-1 flex-col p-6">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">
-                        {track.category}
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                    {track.description}
+                  </p>
+
+                  <div className="mt-4 flex flex-wrap gap-1.5">
+                    {track.skills.map((skill) => (
+                      <span
+                        key={skill}
+                        className="whitespace-nowrap rounded-md bg-secondary/70 px-2.5 py-1 text-xs font-medium text-secondary-foreground"
+                      >
+                        {skill}
                       </span>
+                    ))}
+                  </div>
 
-                      {isSelected && (
-                        <span className="text-xs font-semibold text-primary">Selected</span>
-                      )}
-                    </div>
-
-                    <h3 className="mt-5 text-lg font-semibold">{track.title}</h3>
-
-                    <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                      {track.description}
-                    </p>
-
-                    <div className="mt-5 flex flex-wrap gap-2">
-                      {track.skills.map((skill) => (
-                        <span
-                          key={skill}
-                          className="rounded-md border px-2.5 py-1 text-xs text-muted-foreground"
+                  <div className="mt-5 flex items-center justify-between gap-3 border-t border-border/70 pt-4 mt-auto">
+                    {isSelected ? (
+                      <>
+                        <span className="text-xs font-semibold text-primary">Selected domain</span>
+                        <a
+                          href="/work"
+                          className="text-xs font-semibold text-foreground underline-offset-4 hover:text-primary hover:underline"
                         >
-                          {skill}
-                        </span>
-                      ))}
-                    </div>
-
-                    <div className="mt-auto pt-6">
+                          Go to tasks →
+                        </a>
+                      </>
+                    ) : (
                       <Button
+                        size="sm"
                         className="w-full"
-                        variant={isSelected ? "alt" : "default"}
                         disabled={!loaded}
                         onClick={() => chooseDomain(track.title)}
                       >
-                        {isSelected
-                          ? "Currently selected"
-                          : selectedDomain
-                            ? "Change to this domain"
-                            : "Choose this domain"}
+                        Select {track.title}
                       </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
 
-          {filteredTracks.length === 0 && (
-            <div className="rounded-xl border border-dashed p-10 text-center">
-              <h3 className="font-semibold">No domains found</h3>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Try a different search term or category.
-              </p>
-              <button
-                onClick={() => {
-                  setSearch("");
-                  setCategory("All");
-                }}
-                className="mt-4 text-sm font-medium text-primary"
-              >
-                Clear filters
-              </button>
-            </div>
-          )}
-        </section>
-      </main>
+        {filteredTracks.length === 0 && (
+          <div className="rounded-xl border border-dashed border-border p-10 text-center">
+            <h3 className="font-semibold">No matching tracks</h3>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              No learning domain matched &ldquo;{search}&rdquo;.
+            </p>
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="mt-3 text-sm font-semibold text-primary hover:underline"
+            >
+              Clear filter
+            </button>
+          </div>
+        )}
+      </div>
     </AppShell>
   );
 }

@@ -14,7 +14,7 @@ function Hero({
   className,
   children,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: ReactNode;
   description?: ReactNode;
   stats?: HeroStat[];
@@ -24,19 +24,25 @@ function Hero({
   return (
     <section
       className={cn(
-        "mb-6 grid items-center gap-8 rounded-[20px] bg-hero px-6 py-8 text-white md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:px-10",
+        "mb-6 grid items-center gap-8 rounded-[20px] bg-hero px-6 py-8 text-white md:px-10",
+        stats && stats.length > 0 && "md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]",
         className,
       )}
     >
-      <div>
-        <Eyebrow className="text-[#b9c6e6]">{eyebrow}</Eyebrow>
-        <h1 className="mt-2 font-heading text-[clamp(2rem,4vw,2.75rem)] font-semibold leading-[1.1]">
+      <div className="min-w-0">
+        {eyebrow && <Eyebrow className="text-[#b9c6e6]">{eyebrow}</Eyebrow>}
+        <h1
+          className={cn(
+            "font-heading text-[clamp(1.75rem,3vw,2.45rem)] font-semibold leading-[1.15] sm:whitespace-nowrap",
+            eyebrow && "mt-2",
+          )}
+        >
           {title}
         </h1>
         {description && <p className="mt-3 max-w-[56ch] text-[#dbe3f5]">{description}</p>}
         {children}
       </div>
-      {stats && <HeroStats stats={stats} />}
+      {stats && stats.length > 0 && <HeroStats stats={stats} />}
     </section>
   );
 }

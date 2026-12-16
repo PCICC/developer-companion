@@ -6,7 +6,7 @@ function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-[14px] border border-border bg-card p-6 text-card-foreground",
+        "rounded-[14px] border border-border bg-card p-6 text-card-foreground shadow-2xs",
         className,
       )}
       {...props}
@@ -15,12 +15,7 @@ function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 }
 
 function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={cn("mb-4 flex flex-row items-center justify-between gap-4", className)}
-      {...props}
-    />
-  );
+  return <div className={cn("mb-4 flex flex-col gap-1.5", className)} {...props} />;
 }
 
 function CardTitle({
@@ -32,7 +27,7 @@ function CardTitle({
     <Comp
       className={cn(
         "font-heading font-semibold tracking-[-.01em]",
-        Comp === "h2" ? "text-[1.3rem] leading-[1.25]" : "text-[1.05rem] leading-[1.3]",
+        Comp === "h2" ? "text-[1.25rem] leading-[1.3]" : "text-[1.05rem] leading-[1.35]",
         className,
       )}
       {...props}
@@ -41,7 +36,9 @@ function CardTitle({
 }
 
 function CardDescription({ className, ...props }: HTMLAttributes<HTMLParagraphElement>) {
-  return <p className={cn("text-sm text-muted-foreground", className)} {...props} />;
+  return (
+    <p className={cn("text-sm leading-relaxed text-muted-foreground", className)} {...props} />
+  );
 }
 
 function CardContent({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
