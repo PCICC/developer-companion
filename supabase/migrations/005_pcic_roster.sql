@@ -1,4 +1,4 @@
-﻿-- Official PCIC membership roster
+-- Official PCIC membership roster
 create table pcic_roster (
   id text primary key,
   full_name text not null,

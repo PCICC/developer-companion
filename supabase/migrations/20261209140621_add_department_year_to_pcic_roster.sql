@@ -1,4 +1,4 @@
-﻿-- Allow roster members to have no email address.
+-- Allow roster members to have no email address.
 ALTER TABLE public.pcic_roster
 ALTER COLUMN email DROP NOT NULL;
 

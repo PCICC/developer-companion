@@ -1,4 +1,4 @@
-﻿ALTER TABLE public.members
+ALTER TABLE public.members
 ADD COLUMN department text,
 ADD COLUMN academic_year text;
 ;

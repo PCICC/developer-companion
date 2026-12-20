@@ -1,4 +1,4 @@
-﻿-- Track approval and rejection email notifications.
+-- Track approval and rejection email notifications.
 create table public.application_email_notifications (
   id uuid primary key default gen_random_uuid(),
   application_id uuid not null

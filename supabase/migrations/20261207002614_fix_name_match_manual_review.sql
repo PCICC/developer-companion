@@ -1,4 +1,4 @@
-﻿
+
 create or replace function public.process_pcic_application(p_member_id uuid)
 returns jsonb
 language plpgsql

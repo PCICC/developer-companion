@@ -1,4 +1,4 @@
-﻿CREATE OR REPLACE FUNCTION public.process_pcic_application(p_member_id uuid)
+CREATE OR REPLACE FUNCTION public.process_pcic_application(p_member_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER

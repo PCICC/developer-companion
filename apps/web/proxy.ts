@@ -1,17 +1,18 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+const AUTH_PAGES = ["/login", "/signup", "/forgot-password", "/reset-password"];
+
 export async function proxy(request: NextRequest) {
-  const isAuthPage =
-    request.nextUrl.pathname === "/signup" || request.nextUrl.pathname === "/login";
+  const pathname = request.nextUrl.pathname;
+  const isAuthPage = AUTH_PAGES.some((p) => pathname === p || pathname.startsWith(p + "/"));
+
   const hasAuthCookie = request.cookies
     .getAll()
     .some(({ name }) => name.startsWith("sb-") && name.includes("-auth-token"));
 
   if (!hasAuthCookie) {
-    return isAuthPage
-      ? NextResponse.next({ request })
-      : NextResponse.redirect(new URL("/signup", request.url));
+    return NextResponse.next({ request });
   }
 
   let response = NextResponse.next({ request });
@@ -40,23 +41,15 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user && !isAuthPage) {
-    return NextResponse.redirect(new URL("/signup", request.url));
-  }
-
-  if (user) {
-    const { data: member, error } = await supabase
+  if (user && isAuthPage) {
+    const { data: member } = await supabase
       .from("members")
       .select("id")
       .eq("id", user.id)
       .eq("status", "active")
       .maybeSingle();
 
-    if (error) throw error;
-    if (!member && !isAuthPage) {
-      return NextResponse.redirect(new URL("/signup", request.url));
-    }
-    if (member && isAuthPage) {
+    if (member) {
       return NextResponse.redirect(new URL("/", request.url));
     }
   }

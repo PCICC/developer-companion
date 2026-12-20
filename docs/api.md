@@ -76,3 +76,22 @@ Passwords are stored by Supabase Auth, not in the `members` table. If saving
 the member profile fails with a non-duplicate error, the API removes the newly
 created Auth user. A duplicate member row returns `already_registered` without
 deleting the Auth user.
+
+## Member profile
+
+### PUT /api/v1/profile/me
+
+Requires an active member Supabase access token in the `Authorization: Bearer <token>` header.
+The API updates only the signed-in member's profile. Email and student ID are read-only.
+
+Body (JSON): `fullName` (2–120 characters), nullable `displayName` (up to 60), nullable
+`handle` (3–24 letters, numbers, or underscores), nullable `yearOfStudy` (integer 1–10),
+nullable `bio` (up to 300 characters), and nullable `avatarUrl` (valid URL).
+
+Success: `200` with `{ profile: { id, full_name, display_name, handle, year_of_study, bio, avatar_url } }`.
+Errors include `401 unauthenticated`, `403 member_inactive`, `409 handle_taken`, and
+`422 validation_error`.
+
+Avatar images use the public `profile-avatars` Storage bucket created by migration 005.
+The bucket accepts JPEG, PNG, WebP, and GIF files up to 1 MB; authenticated members may
+upload only into a folder named for their own member ID. Apply migrations before using uploads.
