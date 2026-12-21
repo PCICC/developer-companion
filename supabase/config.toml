@@ -244,18 +244,18 @@ content_path = "./supabase/templates/confirmation.html"
 subject = "Your PCIC sign-in code"
 content_path = "./supabase/templates/magic_link.html"
 
-# Route auth emails through Resend (SMTP). Left disabled so local `supabase start`
-# keeps delivering to Mailpit (http://127.0.0.1:54324) without spending Resend quota.
+# Route auth emails through Resend (SMTP). Enabled for local testing of real
+# delivery. Requires RESEND_API_KEY in supabase/.env (gitignored). Disable this
+# block again to fall back to Mailpit (http://127.0.0.1:54324) for offline dev.
 # The hosted project configures the same values under Auth -> SMTP in the dashboard.
-# Set RESEND_API_KEY in supabase/.env before enabling.
-# [auth.email.smtp]
-# enabled = true
-# host = "smtp.resend.com"
-# port = 465
-# user = "resend"
-# pass = "env(RESEND_API_KEY)"
-# admin_email = "onboarding@resend.dev"
-# sender_name = "PCIC Developer Companion"
+[auth.email.smtp]
+enabled = true
+host = "smtp.resend.com"
+port = 465
+user = "resend"
+pass = "env(RESEND_API_KEY)"
+admin_email = "onboarding@resend.dev"
+sender_name = "PCIC Developer Companion"
 
 # Uncomment to customize email template
 # [auth.email.template.invite]
