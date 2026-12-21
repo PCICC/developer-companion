@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AppShell, Badge, Card, CardContent, PageHeader, Progress } from "@pcic/ui";
+import { AppShell, Badge, Button, Card, CardContent, PageHeader, Progress } from "@pcic/ui";
 import { useAuth } from "../../lib/auth/auth-context";
 
 type TaskStatus = "Pending" | "Submitted" | "Approved";
@@ -11,6 +11,7 @@ interface StoredTask {
   title: string;
   domain: string;
   status: TaskStatus;
+  deadline?: string;
 }
 
 interface Tier {
@@ -128,20 +129,40 @@ const PEER_STANDINGS: MemberStanding[] = [
   },
 ];
 
-function getTier(xp: number): { current: Tier; next: Tier | null; progressPct: number } {
+function getTier(xp: number): {
+  current: Tier;
+  next: Tier | null;
+  progressPct: number;
+} {
   let index = 0;
+
   for (let i = 0; i < TIERS.length; i++) {
-    if (xp >= TIERS[i].minXp) {
+    const tier = TIERS[i];
+
+    if (tier && xp >= tier.minXp) {
       index = i;
     }
   }
-  const current = TIERS[index];
-  const next = TIERS[index + 1] ?? null;
-  if (!next) {
-    return { current, next: null, progressPct: 100 };
+
+  const current = TIERS[index] ?? TIERS[0];
+
+  if (!current) {
+    throw new Error("No rank tiers are configured.");
   }
+
+  const next = TIERS[index + 1] ?? null;
+
+  if (!next) {
+    return {
+      current,
+      next: null,
+      progressPct: 100,
+    };
+  }
+
   const span = next.minXp - current.minXp;
   const earnedInTier = Math.max(0, xp - current.minXp);
+
   return {
     current,
     next,
@@ -151,6 +172,7 @@ function getTier(xp: number): { current: Tier; next: Tier | null; progressPct: n
 
 export default function RanksPage() {
   const { name, role, isAuthenticated, signOut } = useAuth();
+
   const [domain, setDomain] = useState("Code Crafters");
   const [tasks, setTasks] = useState<StoredTask[]>([]);
   const [completedStepCount, setCompletedStepCount] = useState(0);
@@ -162,6 +184,7 @@ export default function RanksPage() {
   useEffect(() => {
     try {
       const savedDomain = window.localStorage.getItem(DOMAIN_KEY);
+
       if (
         savedDomain &&
         ["Code Crafters", "Data Science", "Cyber Security"].includes(savedDomain)
@@ -169,78 +192,98 @@ export default function RanksPage() {
         setDomain(savedDomain);
       }
     } catch {
-      // Storage unavailable
+      // Storage unavailable.
     }
 
     try {
       const savedTasks = window.localStorage.getItem(TASKS_KEY);
       if (savedTasks) {
-        const parsed = JSON.parse(savedTasks);
+        const parsed: unknown = JSON.parse(savedTasks);
+
         if (Array.isArray(parsed)) {
-          setTasks(parsed);
+          setTasks(parsed as StoredTask[]);
         }
       }
     } catch {
-      // Storage unavailable
+      // Storage unavailable.
     }
 
     try {
       const savedSteps = window.localStorage.getItem(STEPS_KEY);
+
       if (savedSteps) {
-        const parsed = JSON.parse(savedSteps);
+        const parsed: unknown = JSON.parse(savedSteps);
+
         if (parsed && typeof parsed === "object") {
           setCompletedStepCount(Object.values(parsed).filter(Boolean).length);
         }
       }
     } catch {
-      // Storage unavailable
+      // Storage unavailable.
     }
 
     setLoaded(true);
   }, []);
 
-  const userStats = useMemo(() => {
-    const approvedCount = tasks.filter((t) => t.status === "Approved").length;
-    const submittedCount = tasks.filter((t) => t.status === "Submitted").length;
-    // Baseline 240 XP matches Home progress summary + dynamic XP from activity
-    const xp = 240 + approvedCount * 100 + submittedCount * 35 + completedStepCount * 10;
-    return {
-      xp,
-      approvedTasks: 2 + approvedCount,
-      streakDays: 4,
-    };
-  }, [tasks, completedStepCount]);
+  const domainTasks = useMemo(
+    () => tasks.filter((task) => task.domain === domain),
+    [tasks, domain],
+  );
 
-  const tierInfo = useMemo(() => getTier(userStats.xp), [userStats.xp]);
+  const approved = domainTasks.filter((task) => task.status === "Approved").length;
+
+  const submitted = domainTasks.filter((task) => task.status === "Submitted").length;
+
+  const pending = domainTasks.filter((task) => task.status === "Pending").length;
+
+  const total = domainTasks.length;
+
+  const completion = total > 0 ? Math.round((approved / total) * 100) : 0;
+
+  const submittedAchievements = approved + submitted;
+
+  const userStats = useMemo(
+    () => ({
+      xp: approved * 100 + submitted * 35 + completedStepCount * 10,
+      approvedTasks: approved,
+      streakDays: 0,
+    }),
+    [approved, submitted, completedStepCount],
+  );
+
+  const tierInfo = getTier(userStats.xp);
 
   const leaderboard = useMemo(() => {
-    const allMembers: MemberStanding[] = [
-      ...PEER_STANDINGS,
-      {
-        id: "current-user",
-        name: displayName,
-        track: domain,
-        xp: userStats.xp,
-        approvedTasks: userStats.approvedTasks,
-        streakDays: userStats.streakDays,
-        isCurrentUser: true,
-      },
-    ];
+    const members =
+      scope === "track"
+        ? PEER_STANDINGS.filter((member) => member.track === domain)
+        : PEER_STANDINGS;
 
-    const filtered =
-      scope === "track" ? allMembers.filter((member) => member.track === domain) : allMembers;
+    const userStanding: MemberStanding = {
+      id: "current-user",
+      name: displayName,
+      track: domain,
+      xp: userStats.xp,
+      approvedTasks: userStats.approvedTasks,
+      streakDays: userStats.streakDays,
+      isCurrentUser: true,
+    };
 
-    return filtered
-      .sort((a, b) => b.xp - a.xp || b.approvedTasks - a.approvedTasks)
+    return [...members, userStanding]
+      .sort((a, b) => b.xp - a.xp)
       .map((member, index) => ({
         ...member,
         rank: index + 1,
       }));
-  }, [displayName, domain, scope, userStats]);
+  }, [scope, domain, displayName, userStats]);
 
-  const userRank = leaderboard.find((m) => m.isCurrentUser)?.rank ?? 1;
-
-  if (!loaded) return null;
+  if (!loaded) {
+    return (
+      <AppShell role="member">
+        <div className="p-8 text-sm text-muted-foreground">Loading your progress...</div>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell
@@ -253,28 +296,45 @@ export default function RanksPage() {
     >
       <div className="space-y-6">
         <PageHeader
-          eyebrow="Community Standings"
-          title="Ranks & leaderboard"
-          description="Earn XP by completing task steps, submitting work, and getting milestones approved."
+          title="Your Progress"
+          description="Monitor your achievements and growth in your selected learning domain."
         />
 
-        <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
-          <Card className="border-primary/40">
-            <CardContent className="flex h-full flex-col justify-between gap-5 p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
+        {/* Personal Progress */}
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card>
+            <CardContent className="space-y-5 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
-                    Your Current Standing
-                  </p>
-                  <div className="mt-1.5 flex items-baseline gap-2.5">
-                    <h2 className="font-heading text-2xl font-semibold">{tierInfo.current.name}</h2>
-                    <span className="text-sm font-semibold text-primary">
-                      #{userRank} in {scope === "track" ? domain : "Club"}
-                    </span>
-                  </div>
+                  <p className="text-sm text-muted-foreground">Active learning domain</p>
+                  <h2 className="mt-1 text-xl font-semibold">{domain}</h2>
                 </div>
 
-                <Badge variant="attn">{userStats.xp} XP</Badge>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    window.location.href = "/tracks";
+                  }}
+                >
+                  Change domain
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div className="rounded-lg bg-secondary/50 p-3">
+                  <p className="text-xs text-muted-foreground">Total XP</p>
+                  <p className="mt-1 text-2xl font-semibold tabular-nums">{userStats.xp}</p>
+                </div>
+
+                <div className="rounded-lg bg-secondary/50 p-3">
+                  <p className="text-xs text-muted-foreground">Rank</p>
+                  <p className="mt-1 text-lg font-semibold">{tierInfo.current.name}</p>
+                </div>
+
+                <div className="rounded-lg bg-secondary/50 p-3">
+                  <p className="text-xs text-muted-foreground">Approved</p>
+                  <p className="mt-1 text-2xl font-semibold tabular-nums">{approved}</p>
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -284,8 +344,10 @@ export default function RanksPage() {
                       ? `${tierInfo.next.minXp - userStats.xp} XP to ${tierInfo.next.name}`
                       : "Top tier reached"}
                   </span>
+
                   <span className="font-semibold tabular-nums">{tierInfo.progressPct}%</span>
                 </div>
+
                 <Progress value={tierInfo.progressPct} />
               </div>
 
@@ -296,12 +358,16 @@ export default function RanksPage() {
                   </strong>{" "}
                   approved tasks
                 </span>
+
                 <span>·</span>
+
                 <span>
                   <strong className="font-semibold text-foreground">{userStats.streakDays}d</strong>{" "}
                   active streak
                 </span>
+
                 <span>·</span>
+
                 <span>
                   Track: <strong className="font-semibold text-foreground">{domain}</strong>
                 </span>
@@ -309,12 +375,14 @@ export default function RanksPage() {
             </CardContent>
           </Card>
 
+          {/* XP Rules */}
           <Card>
             <CardContent className="flex h-full flex-col justify-between gap-4 p-5">
               <div>
                 <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
                   How XP Is Earned
                 </p>
+
                 <h2 className="mt-1 font-heading text-lg font-semibold">Progression rules</h2>
               </div>
 
@@ -323,10 +391,12 @@ export default function RanksPage() {
                   <dt className="text-muted-foreground">Approved assignment</dt>
                   <dd className="font-mono text-xs font-semibold text-primary">+100 XP</dd>
                 </div>
+
                 <div className="flex items-center justify-between rounded-lg bg-secondary/50 px-3 py-2">
                   <dt className="text-muted-foreground">Submitted for review</dt>
                   <dd className="font-mono text-xs font-semibold text-foreground">+35 XP</dd>
                 </div>
+
                 <div className="flex items-center justify-between rounded-lg bg-secondary/50 px-3 py-2">
                   <dt className="text-muted-foreground">Checklist step completed</dt>
                   <dd className="font-mono text-xs font-semibold text-foreground">+10 XP</dd>
@@ -336,11 +406,67 @@ export default function RanksPage() {
           </Card>
         </div>
 
+        {/* Task Summary */}
+        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-sm text-muted-foreground">Total tasks</p>
+              <p className="mt-1 text-2xl font-semibold">{total}</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-sm text-muted-foreground">Approved</p>
+              <p className="mt-1 text-2xl font-semibold">{approved}</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-sm text-muted-foreground">Submitted</p>
+              <p className="mt-1 text-2xl font-semibold">{submitted}</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-sm text-muted-foreground">Pending</p>
+              <p className="mt-1 text-2xl font-semibold">{pending}</p>
+            </CardContent>
+          </Card>
+        </section>
+
+        {/* Task Completion */}
+        <Card>
+          <CardContent className="space-y-3 p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="font-semibold">Task completion</h2>
+                <p className="text-sm text-muted-foreground">
+                  Approved tasks compared with all your tasks.
+                </p>
+              </div>
+
+              <span className="font-semibold tabular-nums">{completion}%</span>
+            </div>
+
+            <Progress value={completion} />
+
+            <p className="text-xs text-muted-foreground">
+              {submittedAchievements} tasks submitted or approved out of {total}.
+            </p>
+          </CardContent>
+        </Card>
+
+        {/* Rank Tiers */}
         <section className="space-y-3">
           <h2 className="font-heading text-base font-semibold">Club rank tiers</h2>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {TIERS.map((tier, idx) => {
+            {TIERS.map((tier, index) => {
               const isCurrent = tier.name === tierInfo.current.name;
+
               return (
                 <Card
                   key={tier.name}
@@ -349,14 +475,18 @@ export default function RanksPage() {
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-xs text-muted-foreground">
-                        TIER 0{idx + 1}
+                        TIER 0{index + 1}
                       </span>
+
                       {isCurrent && <Badge variant="attn">Current</Badge>}
                     </div>
+
                     <h3 className="mt-2 font-heading text-base font-semibold">{tier.name}</h3>
+
                     <p className="mt-0.5 font-mono text-xs text-primary">
-                      {tier.maxXp ? `${tier.minXp}–${tier.maxXp} XP` : `${tier.minXp}+ XP`}
+                      {tier.maxXp !== null ? `${tier.minXp}–${tier.maxXp} XP` : `${tier.minXp}+ XP`}
                     </p>
+
                     <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                       {tier.summary}
                     </p>
@@ -367,10 +497,12 @@ export default function RanksPage() {
           </div>
         </section>
 
+        {/* Leaderboard */}
         <section className="space-y-4">
           <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-heading text-lg font-semibold">Leaderboard</h2>
+
               <p className="text-sm text-muted-foreground">
                 Standings ranked by total XP and approved tasks.
               </p>
@@ -388,6 +520,7 @@ export default function RanksPage() {
               >
                 {domain}
               </button>
+
               <button
                 type="button"
                 onClick={() => setScope("all")}
@@ -406,6 +539,7 @@ export default function RanksPage() {
             <CardContent className="divide-y divide-border p-0">
               {leaderboard.map((member) => {
                 const memberTier = getTier(member.xp).current.name;
+
                 return (
                   <div
                     key={member.id}
@@ -425,14 +559,14 @@ export default function RanksPage() {
                       </span>
 
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="truncate text-sm font-semibold">
-                            {member.name}
-                            {member.isCurrentUser && (
-                              <span className="ml-1.5 text-xs font-normal text-primary">(You)</span>
-                            )}
-                          </p>
-                        </div>
+                        <p className="truncate text-sm font-semibold">
+                          {member.name}
+
+                          {member.isCurrentUser && (
+                            <span className="ml-1.5 text-xs font-normal text-primary">(You)</span>
+                          )}
+                        </p>
+
                         <p className="truncate text-xs text-muted-foreground">
                           {member.track} · {member.approvedTasks} approved
                         </p>
@@ -441,6 +575,7 @@ export default function RanksPage() {
 
                     <div className="flex shrink-0 items-center gap-3">
                       <Badge variant={member.isCurrentUser ? "attn" : "wait"}>{memberTier}</Badge>
+
                       <span className="w-16 text-right font-mono text-sm font-semibold tabular-nums">
                         {member.xp} XP
                       </span>
@@ -451,6 +586,63 @@ export default function RanksPage() {
             </CardContent>
           </Card>
         </section>
+
+        {/* Individual Task Progress */}
+        <Card>
+          <CardContent className="space-y-4 p-6">
+            <div>
+              <h2 className="text-lg font-semibold">Task progress</h2>
+
+              <p className="text-sm text-muted-foreground">Your learning activity in {domain}.</p>
+            </div>
+
+            {domainTasks.length === 0 ? (
+              <p className="rounded-lg border p-5 text-sm text-muted-foreground">
+                No tasks are available yet. Check your Work page for updates.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {domainTasks.map((task) => (
+                  <div
+                    key={task.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4"
+                  >
+                    <div>
+                      <h3 className="font-medium">{task.title}</h3>
+
+                      {task.deadline && (
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          Deadline: {task.deadline}
+                        </p>
+                      )}
+                    </div>
+
+                    <Badge
+                      variant={
+                        task.status === "Approved"
+                          ? "ok"
+                          : task.status === "Submitted"
+                            ? "wait"
+                            : "attn"
+                      }
+                    >
+                      {task.status}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <Button
+              variant="outline"
+              onClick={() => {
+                window.location.href = "/work";
+              }}
+            >
+              Go to Work
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     </AppShell>
   );

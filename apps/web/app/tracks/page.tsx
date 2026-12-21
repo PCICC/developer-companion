@@ -175,6 +175,7 @@ export default function TracksPage() {
                       <Button
                         size="sm"
                         className="w-full"
+                        variant={isSelected ? "outline" : "default"}
                         disabled={!loaded}
                         onClick={() => chooseDomain(track.title)}
                       >

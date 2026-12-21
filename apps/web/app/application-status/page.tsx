@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
 interface ApplicationStatus {
@@ -12,6 +13,7 @@ interface ApplicationStatus {
 }
 
 export default function ApplicationStatusPage() {
+  const router = useRouter();
   const [application, setApplication] = useState<ApplicationStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -44,6 +46,12 @@ export default function ApplicationStatusPage() {
           return;
         }
 
+        // Approved members skip this page entirely and go straight to the app.
+        if ((result as ApplicationStatus).status === "approved") {
+          router.replace("/");
+          return;
+        }
+
         setApplication(result as ApplicationStatus);
       } catch {
         setError("Could not connect to the server. Please try again.");
@@ -53,7 +61,7 @@ export default function ApplicationStatusPage() {
     }
 
     void loadStatus();
-  }, []);
+  }, [router]);
 
   async function logout() {
     const supabase = createClient();
@@ -115,15 +123,6 @@ export default function ApplicationStatusPage() {
           </div>
         )}
       </div>
-
-      {application.status === "approved" && (
-        <Link
-          href="/"
-          className="mt-5 inline-block rounded-md bg-blue-600 px-4 py-2 font-medium text-white"
-        >
-          Go to dashboard
-        </Link>
-      )}
 
       <button
         type="button"
