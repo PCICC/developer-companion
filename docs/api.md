@@ -76,3 +76,65 @@ Passwords are stored by Supabase Auth, not in the `members` table. If saving
 the member profile fails with a non-duplicate error, the API removes the newly
 created Auth user. A duplicate member row returns `already_registered` without
 deleting the Auth user.
+
+## Mentor tracks (M2-1)
+
+The private track endpoints require `Authorization: Bearer <Supabase access token>`.
+Only active mentors can create tracks or list their own. The server verifies
+domain membership and always stores a new track as a draft; a request's `status`
+property is ignored.
+
+### POST /api/v1/tracks
+
+Request:
+
+```json
+{
+  "title": "Web development foundations",
+  "domainId": "a UUID for a domain the caller mentors",
+  "summary": "Build a foundation in web development.",
+  "difficulty": "beginner"
+}
+```
+
+`title` is required (1–120 characters), `summary` is required (1–2,000
+characters), and `difficulty` must be `beginner`, `intermediate`, or `advanced`.
+`domainId` must be a UUID for one of the caller's mentor domains. Unknown fields,
+including `status`, are ignored.
+
+Success: `201` with `{ "track": <Track> }`.
+
+### GET /api/v1/tracks/mine
+
+Returns the caller's own tracks, newest first:
+
+```json
+{ "tracks": [<Track>] }
+```
+
+Track JSON:
+
+```json
+{
+  "id": "UUID",
+  "mentor_id": "UUID",
+  "domain_id": "UUID",
+  "title": "Web development foundations",
+  "summary": "Build a foundation in web development.",
+  "difficulty": "beginner",
+  "status": "draft",
+  "created_at": "timestamp",
+  "updated_at": "timestamp"
+}
+```
+
+The existing database `content_status` enum also includes `archived` for
+compatibility with the original tracks schema. Errors use the standard
+`{ code, message, requestId }` envelope; typical statuses include `401` for
+missing/invalid authentication, `403` for a non-mentor or foreign domain, and
+`422` for invalid input.
+
+The direct RLS integration test in
+`apps/api/src/routes/v1/tracks.rls.test.ts` uses a real Supabase access token.
+Set `SUPABASE_TEST_URL`, `SUPABASE_TEST_ANON_KEY`,
+`SUPABASE_TEST_MEMBER_ACCESS_TOKEN`, and `SUPABASE_TEST_DRAFT_TRACK_ID` to run it.

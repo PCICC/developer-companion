@@ -6,6 +6,11 @@ import { z } from "zod";
 import { admin } from "../../lib/supabase";
 import { AppError } from "../../middleware/error";
 
+const ALLOWED_DOMAINS = (process.env.ALLOWED_EMAIL_DOMAINS ?? "hu.edu.et")
+  .split(",")
+  .map((domain) => domain.trim().toLowerCase())
+  .filter(Boolean);
+
 const signupSchema = z.object({
   fullName: z.string().trim().min(2, "Enter your full name."),
   email: z.string().trim().toLowerCase().email("Enter a valid email address."),
@@ -31,8 +36,11 @@ authRouter.post("/signup", async (req, res) => {
     );
   }
   const { fullName, email, studentId, password } = parsed.data;
-  const emailDomain = email.split("@")[1];
-  if (emailDomain !== "hu.edu.et" && !emailDomain?.endsWith(".hu.edu.et")) {
+  const domain = email.split("@")[1] ?? "";
+  const allowed = ALLOWED_DOMAINS.some(
+    (allowedDomain) => domain === allowedDomain || domain.endsWith(`.${allowedDomain}`),
+  );
+  if (!allowed) {
     throw new AppError(
       422,
       "email_domain_not_allowed",

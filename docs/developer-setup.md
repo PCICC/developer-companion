@@ -428,11 +428,15 @@ Supabase Auth account and save its member profile. The web app uses
 `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` for password
 login, OTP verification, and session checks.
 
-### Optional custom SMTP
+## Optional: real emails with Resend (local testing)
 
-Local development uses Mailpit; do not configure SMTP for local testing. To
-send email through Resend instead, add the following to `supabase/config.toml`
-under `[auth.email]`:
+For local testing only, you can set `ALLOWED_EMAIL_DOMAINS` in
+`apps/api/.env` to a comma-separated list such as
+`ALLOWED_EMAIL_DOMAINS=hu.edu.et,gmail.com`. It is optional and defaults to
+`hu.edu.et`; never set a broader value in production.
+
+Put `RESEND_API_KEY` in `supabase/.env`. This file must stay git-ignored; never
+commit the key. The local `supabase/config.toml` SMTP block is:
 
 ```toml
 [auth.email.smtp]
@@ -441,7 +445,11 @@ host = "smtp.resend.com"
 port = 465
 user = "resend"
 pass = "env(RESEND_API_KEY)"
+admin_email = "onboarding@resend.dev"
+sender_name = "PCIC"
 ```
 
-Put `RESEND_API_KEY` in `supabase/.env`, which must be git-ignored. Never commit
-the key.
+Resend's test sender `onboarding@resend.dev` only delivers to
+`pcic.dev2@gmail.com` until a sending domain is verified. To return to Mailpit,
+set `enabled = false` under `[auth.email.smtp]` in `supabase/config.toml` and
+restart Supabase.

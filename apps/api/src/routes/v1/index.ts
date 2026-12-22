@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import { authRouter } from "./auth";
 import { healthRouter } from "./health";
+import { tracksRouter } from "./tracks";
 
 /**
  * API v1 router, mounted at /api/v1 by src/index.ts.
@@ -17,3 +18,4 @@ export const v1Router: Router = Router();
 
 v1Router.use("/health", healthRouter);
 v1Router.use("/auth", authRouter);
+v1Router.use("/tracks", tracksRouter);
