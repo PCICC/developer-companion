@@ -238,15 +238,25 @@ otp_expiry = 3600
 subject = "Your PCIC verification code"
 content_path = "./supabase/templates/confirmation.html"
 
-# Use a production-ready SMTP server
+# Sign-in OTP email (signInWithOtp). Uses {{ .Token }} so users get a 6-digit
+# code instead of a clickable magic link.
+[auth.email.template.magic_link]
+subject = "Your PCIC sign-in code"
+content_path = "./supabase/templates/magic_link.html"
+
+# Route auth emails through Gmail SMTP. Delivers verification-code and
+# magic-link emails to ANY recipient (no domain required), unlike Resend's
+# sandbox sender. Requires SMTP_USER (the Gmail address) and SMTP_PASS (a Gmail
+# App Password, not the account password) in supabase/.env (gitignored).
+# Disable this block to fall back to Mailpit (http://127.0.0.1:54324) for offline dev.
 [auth.email.smtp]
 enabled = true
-host = "smtp.resend.com"
+host = "smtp.gmail.com"
 port = 465
-user = "resend"
-pass = "env(RESEND_API_KEY)"
-admin_email = "onboarding@resend.dev"
-sender_name = "PCIC"
+user = "env(SMTP_USER)"
+pass = "env(SMTP_PASS)"
+admin_email = "env(SMTP_USER)"
+sender_name = "PCIC Developer Companion"
 
 # Uncomment to customize email template
 # [auth.email.template.invite]

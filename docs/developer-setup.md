@@ -238,6 +238,7 @@ CORS_ORIGIN=http://localhost:3000
 SUPABASE_URL=http://127.0.0.1:54321
 SUPABASE_ANON_KEY=<anon key from `pnpm supabase status`>
 SUPABASE_SERVICE_ROLE_KEY=<service_role key from `supabase status`>
+
 ```
 
 `SUPABASE_ANON_KEY` is used by the API to initiate email verification. The local
@@ -256,7 +257,16 @@ The web API URL defaults to `http://localhost:4000`. To use another API URL, set
 
 ## Step 8 — Start the API
 
-Pick one. On the host (fastest feedback):
+### Email & Media Storage Variables (`apps/api/.env`)
+
+| Variable                                  | Location        | Purpose                                                                    | Where to Get It                                                       |
+| :---------------------------------------- | :-------------- | :------------------------------------------------------------------------- | :-------------------------------------------------------------------- |
+| `RESEND_API_KEY`                          | `apps/api/.env` | Sends sign-up verification / OTP emails via Resend (`M1-2`).               | Resend Dashboard → **API Keys** (`re_...`).                           |
+| `EMAIL_FROM`                              | `apps/api/.env` | Sender address for verification and OTP emails (`M1-2`).                   | `onboarding@resend.dev` for dev testing, or a verified Resend domain. |
+| `CLOUDINARY_CLOUD_NAME`                   | `apps/api/.env` | Identifies the Cloudinary product environment for member avatars (`M1-7`). | Cloudinary Console → **Settings → API Keys** (`Cloud name`).          |
+| `CLOUDINARY_API_KEY`                      | `apps/api/.env` | Authenticates Cloudinary avatar upload requests (`M1-7`).                  | Cloudinary Console → **Settings → API Keys** (`API Key`).             |
+| `CLOUDINARY_API_SECRET`                   | `apps/api/.env` | Signs server-side avatar uploads/deletes (`M1-7`; keep server-only).       | Cloudinary Console → **Settings → API Keys** (`API Secret`).          |
+| Pick one. On the host (fastest feedback): |
 
 ```bash
 pnpm --filter api dev          # tsx watch, hot reload on save
@@ -428,15 +438,11 @@ Supabase Auth account and save its member profile. The web app uses
 `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` for password
 login, OTP verification, and session checks.
 
-## Optional: real emails with Resend (local testing)
+### Optional custom SMTP
 
-For local testing only, you can set `ALLOWED_EMAIL_DOMAINS` in
-`apps/api/.env` to a comma-separated list such as
-`ALLOWED_EMAIL_DOMAINS=hu.edu.et,gmail.com`. It is optional and defaults to
-`hu.edu.et`; never set a broader value in production.
-
-Put `RESEND_API_KEY` in `supabase/.env`. This file must stay git-ignored; never
-commit the key. The local `supabase/config.toml` SMTP block is:
+Local development uses Mailpit; do not configure SMTP for local testing. To
+send email through Resend instead, add the following to `supabase/config.toml`
+under `[auth.email]`:
 
 ```toml
 [auth.email.smtp]
@@ -445,11 +451,7 @@ host = "smtp.resend.com"
 port = 465
 user = "resend"
 pass = "env(RESEND_API_KEY)"
-admin_email = "onboarding@resend.dev"
-sender_name = "PCIC"
 ```
 
-Resend's test sender `onboarding@resend.dev` only delivers to
-`pcic.dev2@gmail.com` until a sending domain is verified. To return to Mailpit,
-set `enabled = false` under `[auth.email.smtp]` in `supabase/config.toml` and
-restart Supabase.
+Put `RESEND_API_KEY` in `supabase/.env`, which must be git-ignored. Never commit
+the key.

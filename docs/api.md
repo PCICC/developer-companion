@@ -79,10 +79,11 @@ deleting the Auth user.
 
 ## Mentor tracks (M2-1)
 
-The private track endpoints require `Authorization: Bearer <Supabase access token>`.
-Only active mentors can create tracks or list their own. The server verifies
-domain membership and always stores a new track as a draft; a request's `status`
-property is ignored.
+Creating a track requires `Authorization: Bearer <Supabase access token>`.
+Only active mentors who belong to the requested domain can create tracks.
+Admins can create tracks in any domain, per US-301; this is enforced by the API
+and the database policies. The API always stores a new track as a draft and
+ignores a request's `status` property.
 
 ### POST /api/v1/tracks
 
@@ -104,21 +105,14 @@ including `status`, are ignored.
 
 Success: `201` with `{ "track": <Track> }`.
 
-### GET /api/v1/tracks/mine
-
-Returns the caller's own tracks, newest first:
-
-```json
-{ "tracks": [<Track>] }
-```
-
 Track JSON:
 
 ```json
 {
   "id": "UUID",
-  "mentor_id": "UUID",
+  "created_by": "UUID",
   "domain_id": "UUID",
+  "slug": "web-development-foundations-<unique-id>",
   "title": "Web development foundations",
   "summary": "Build a foundation in web development.",
   "difficulty": "beginner",
@@ -128,13 +122,30 @@ Track JSON:
 }
 ```
 
-The existing database `content_status` enum also includes `archived` for
-compatibility with the original tracks schema. Errors use the standard
+The existing database `content_status` enum also includes `archived`. The "My
+tracks" list reads directly from Supabase using the caller's JWT; row-level
+security limits drafts to their creator. Errors use the standard
 `{ code, message, requestId }` envelope; typical statuses include `401` for
-missing/invalid authentication, `403` for a non-mentor or foreign domain, and
-`422` for invalid input.
+missing/invalid authentication, `403` for a non-mentor or a mentor outside the
+requested domain, and `422` for invalid input. Validation errors include a
+`fieldErrors` object keyed by field name, with an array of messages for each
+field.
 
-The direct RLS integration test in
-`apps/api/src/routes/v1/tracks.rls.test.ts` uses a real Supabase access token.
-Set `SUPABASE_TEST_URL`, `SUPABASE_TEST_ANON_KEY`,
-`SUPABASE_TEST_MEMBER_ACCESS_TOKEN`, and `SUPABASE_TEST_DRAFT_TRACK_ID` to run it.
+## Member profile
+
+### PUT /api/v1/profile/me
+
+Requires an active member Supabase access token in the `Authorization: Bearer <token>` header.
+The API updates only the signed-in member's profile. Email and student ID are read-only.
+
+Body (JSON): `fullName` (2–120 characters), nullable `displayName` (up to 60), nullable
+`handle` (3–24 letters, numbers, or underscores), nullable `yearOfStudy` (integer 1–10),
+nullable `bio` (up to 300 characters), and nullable `avatarUrl` (valid URL).
+
+Success: `200` with `{ profile: { id, full_name, display_name, handle, year_of_study, bio, avatar_url } }`.
+Errors include `401 unauthenticated`, `403 member_inactive`, `409 handle_taken`, and
+`422 validation_error`.
+
+Avatar images use the public `profile-avatars` Storage bucket created by migration 005.
+The bucket accepts JPEG, PNG, WebP, and GIF files up to 1 MB; authenticated members may
+upload only into a folder named for their own member ID. Apply migrations before using uploads.

@@ -11,6 +11,7 @@ const paths = {
   review: "M12 21a9 9 0 100-18 9 9 0 000 18zM8 12l3 3 5-6",
   studio: "M4 20l4-1 11-11-3-3L5 16zM14 6l3 3",
   profile: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.6-7 8-7s8 3 8 7",
+  logout: "M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9",
 } as const;
 
 type IconName = keyof typeof paths;

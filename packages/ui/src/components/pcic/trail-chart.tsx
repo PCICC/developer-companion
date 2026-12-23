@@ -9,19 +9,7 @@ interface TrailChartProps {
   className?: string;
 }
 
-const V = [
-  [20, 200],
-  [120, 150],
-  [190, 200],
-  [270, 130],
-  [350, 200],
-  [430, 110],
-  [510, 200],
-  [600, 80],
-  [680, 200],
-] as const;
-
-const X = [120, 270, 430, 600];
+const PEAK_OFFSETS = [28, 14, 0, -14] as const;
 
 function TrailChart({
   milestones,
@@ -31,144 +19,144 @@ function TrailChart({
   showStart,
   className,
 }: TrailChartProps) {
-  // Safe accessors: provide a fallback if an index is unavailable.
-  const pointAt = (index: number): readonly [number, number] => V[index] ?? [20, 200];
-
-  const cumulative = [0];
-
-  for (let index = 1; index < V.length; index += 1) {
-    const previous = pointAt(index - 1);
-    const current = pointAt(index);
-
-    cumulative.push(
-      (cumulative[index - 1] ?? 0) + Math.hypot(current[0] - previous[0], current[1] - previous[1]),
-    );
-  }
-
-  const cumulativeAt = (index: number): number => cumulative[index] ?? 0;
-
-  const m = Math.max(0, Math.min(completedCount, X.length));
-  const a = Math.max(2 * m - 1, 0);
-  const b = Math.min(2 * m + 1, cumulative.length - 1);
-
+  const count = Math.max(milestones.length, 1);
+  const completed = Math.max(0, Math.min(completedCount, count));
   const currentTotal = Math.max(totalInCurrent, 0);
   const currentDone = currentTotal === 0 ? 0 : Math.max(0, Math.min(doneInCurrent, currentTotal));
 
-  const fill =
-    cumulativeAt(a) +
-    (cumulativeAt(b) - cumulativeAt(a)) * (currentTotal === 0 ? 0 : currentDone / currentTotal);
+  const activeIndex = completed < count ? completed : count - 1;
 
-  let segment = 1;
-
-  while (segment < V.length - 1 && cumulativeAt(segment) < fill) {
-    segment += 1;
-  }
-
-  const segmentLength = cumulativeAt(segment) - cumulativeAt(segment - 1);
-
-  const fraction = segmentLength === 0 ? 0 : (fill - cumulativeAt(segment - 1)) / segmentLength;
-
-  const previousPoint = pointAt(segment - 1);
-  const currentPoint = pointAt(segment);
-
-  const px = previousPoint[0] + (currentPoint[0] - previousPoint[0]) * fraction;
-
-  const py = previousPoint[1] + (currentPoint[1] - previousPoint[1]) * fraction;
-
-  const path = `M${V.map((vertex) => vertex.join(" ")).join(" L")}`;
-
-  const status = (index: number) =>
-    index < m ? "Complete" : index === m ? "In progress" : "Upcoming";
+  const getState = (index: number): "complete" | "current" | "upcoming" => {
+    if (index < completed) return "complete";
+    if (index === activeIndex && completed < count) return "current";
+    return "upcoming";
+  };
 
   return (
-    <svg
+    <div
       role="img"
       aria-label="Learning milestone trail"
-      viewBox="0 0 700 270"
-      overflow="visible"
-      className={cn("h-auto w-full overflow-visible", className)}
+      className={cn("w-full overflow-x-auto py-1", className)}
     >
-      <path
-        d={path}
-        fill="none"
-        stroke="var(--line)"
-        strokeWidth="8"
-        strokeLinejoin="miter"
-        strokeLinecap="round"
-      />
+      <div className="min-w-[540px] px-3 pt-6 pb-1">
+        <div className="relative flex items-end justify-between gap-2">
+          {/* Connecting zig-zag SVG behind nodes */}
+          <svg
+            viewBox="0 0 640 120"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-10 top-4 h-20 w-[calc(100%-5rem)]"
+          >
+            {milestones.slice(0, -1).map((_, idx) => {
+              const stepW = 640 / Math.max(milestones.length - 1, 1);
+              const x1 = idx * stepW;
+              const x2 = (idx + 1) * stepW;
+              const midX = (x1 + x2) / 2;
 
-      <path
-        d={path}
-        fill="none"
-        stroke="var(--org)"
-        strokeWidth="8"
-        strokeLinejoin="miter"
-        strokeLinecap="round"
-        strokeDasharray={`${fill} 9999`}
-      />
+              const y1 = 56 - (PEAK_OFFSETS[idx % PEAK_OFFSETS.length] ?? 0);
+              const y2 = 56 - (PEAK_OFFSETS[(idx + 1) % PEAK_OFFSETS.length] ?? 0);
+              const valleyY = 96;
 
-      {X.map((x, index) => {
-        const y = pointAt(2 * index + 1)[1];
-        const active = index === m && m < milestones.length;
-        const milestone = milestones[index] ?? `Milestone ${index + 1}`;
-        const label = milestone.length > 18 ? `${milestone.slice(0, 17)}…` : milestone;
+              const segmentDone = idx < completed;
+              const segmentActive = idx === completed && completed < count;
+              const strokeColor =
+                segmentDone || segmentActive ? "#f97316" : "rgba(148, 163, 184, 0.35)";
 
-        return (
-          <g key={`${x}-${milestones[index] ?? index}`}>
-            {active && <circle className="pulse" cx={x} cy={y} r="14" fill="var(--org)" />}
+              return (
+                <g key={idx}>
+                  <polyline
+                    points={`${x1},${y1} ${midX},${valleyY} ${x2},${y2}`}
+                    fill="none"
+                    stroke={strokeColor}
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </g>
+              );
+            })}
+          </svg>
 
-            <circle
-              cx={x}
-              cy={y}
-              r="15"
-              fill={index < m ? "var(--btn)" : active ? "var(--org)" : "var(--card)"}
-              stroke={index < m ? "var(--btn)" : "var(--ink)"}
-              strokeWidth="3"
-              strokeDasharray={index > m ? "4 4" : undefined}
-            />
+          {milestones.map((milestone, index) => {
+            const state = getState(index);
+            const label = milestone.length > 18 ? `${milestone.slice(0, 17)}…` : milestone;
+            const offset = PEAK_OFFSETS[index % PEAK_OFFSETS.length] ?? 0;
+            const showYouHere =
+              (state === "current" && currentDone > 0) ||
+              (index === 0 && completed === 0 && currentDone === 0 && showStart);
 
-            {index < m && (
-              <path
-                d={`M${x - 6} ${y} l4 5 l8 -10`}
-                stroke="var(--btni)"
-                strokeWidth="3"
-                fill="none"
-                strokeLinecap="round"
-              />
-            )}
+            return (
+              <div
+                key={`${milestone}-${index}`}
+                style={{ marginBottom: `${Math.max(0, offset)}px` }}
+                className="relative z-10 flex flex-1 flex-col items-center text-center"
+              >
+                {/* YOU marker above active step */}
+                <div className="mb-1.5 h-5 flex items-center justify-center">
+                  {state === "current" && (
+                    <span className="inline-flex items-center rounded-full bg-slate-900 px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-white shadow-xs dark:bg-white dark:text-slate-950">
+                      {showYouHere ? "YOU" : "ACTIVE"}
+                    </span>
+                  )}
+                </div>
 
-            <text className="trail-label" x={x} y="232" textAnchor="middle" fill="var(--ink)">
-              {label}
-            </text>
+                {/* Milestone Node */}
+                <div className="relative flex items-center justify-center">
+                  {state === "current" && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute size-11 rounded-full bg-orange-500/20"
+                    />
+                  )}
 
-            <text className="trail-status" x={x} y="251" textAnchor="middle" fill="var(--mute)">
-              M{index + 1} · {status(index)}
-            </text>
-          </g>
-        );
-      })}
+                  <div
+                    className={cn(
+                      "relative flex size-8 items-center justify-center rounded-full border-2 font-mono text-xs font-bold",
+                      state === "complete" && "border-orange-500 bg-orange-500 text-white",
+                      state === "current" && "border-orange-500 bg-orange-500 text-white shadow-sm",
+                      state === "upcoming" &&
+                        "border-dashed border-slate-400/70 bg-card text-muted-foreground",
+                    )}
+                  >
+                    {state === "complete" ? (
+                      <svg viewBox="0 0 16 16" fill="none" className="size-4" aria-hidden="true">
+                        <path
+                          d="M3.5 8.5L6.5 11.5L12.5 4.5"
+                          stroke="currentColor"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    ) : (
+                      <span>{index + 1}</span>
+                    )}
+                  </div>
+                </div>
 
-      {showStart && currentDone === 0 && (
-        <text className="trail-status" x="20" y="232" textAnchor="start" fill="var(--mute)">
-          START
-        </text>
-      )}
-
-      <g transform={`translate(${px},${py - 24})`}>
-        <path d="M0 20 C-14 3 -14 -9 0 -9 C14 -9 14 3 0 20Z" fill="var(--ink)" />
-        <text
-          x="0"
-          y="5"
-          textAnchor="middle"
-          fontSize="9"
-          fontWeight="700"
-          fill="var(--card)"
-          fontFamily="var(--mo)"
-        >
-          YOU
-        </text>
-      </g>
-    </svg>
+                {/* Title & status */}
+                <p
+                  className={cn(
+                    "mt-2.5 text-xs font-semibold leading-tight",
+                    state === "upcoming" ? "text-muted-foreground" : "text-foreground",
+                  )}
+                >
+                  {label}
+                </p>
+                <span className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                  M{index + 1} ·{" "}
+                  {state === "complete"
+                    ? "Complete"
+                    : state === "current"
+                      ? "In progress"
+                      : "Upcoming"}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
   );
 }
 

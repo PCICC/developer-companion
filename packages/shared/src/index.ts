@@ -1,4 +1,8 @@
-// Public surface of @pcic/shared — zod schemas and inferred types shared by the
-// web app and the API so client and server validation cannot drift apart.
+﻿// Public surface of @pcic/shared — Zod schemas and inferred types
+// shared by the web app and API.
 export * from "./schemas/example";
 export * from "./schemas/tracks";
+export * from "./schemas/tracks";
+export * from "./schemas/auth";
+export * from "./schemas/profile";
+export * from "./schemas/onboarding";
