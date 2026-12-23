@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
 interface ApplicationStatus {
@@ -12,6 +13,7 @@ interface ApplicationStatus {
 }
 
 export default function ApplicationStatusPage() {
+  const router = useRouter();
   const [application, setApplication] = useState<ApplicationStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -40,6 +42,10 @@ export default function ApplicationStatusPage() {
         const result = await response.json();
 
         if (!response.ok) {
+          if (response.status === 404 && result.code === "application_not_found") {
+            router.replace("/onboarding");
+            return;
+          }
           setError(result.message ?? "Could not retrieve your application status.");
           return;
         }
@@ -53,7 +59,7 @@ export default function ApplicationStatusPage() {
     }
 
     void loadStatus();
-  }, []);
+  }, [router]);
 
   async function logout() {
     const supabase = createClient();
