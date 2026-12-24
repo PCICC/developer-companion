@@ -31,12 +31,13 @@ tracksRouter.post("/", requireMember, validateBody(CreateTrackSchema), async (re
       throw new AppError(403, "forbidden", "Only mentors can create tracks.");
     }
 
-    const { data: membership, error: membershipError } = await admin
-      .from("member_domains")
-      .select("domain_id")
-      .eq("member_id", memberId)
-      .eq("domain_id", domainId)
-      .maybeSingle();
+   const { data: membership, error: membershipError } = await admin
+     .from("member_domains")
+     .select("domain_id")
+     .eq("member_id", memberId)
+     .eq("domain_id", domainId)
+     .eq("role", "mentor")
+     .maybeSingle();
 
     if (membershipError) {
       throw membershipError;
