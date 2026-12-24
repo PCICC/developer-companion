@@ -1,0 +1,16 @@
+M	apps/api/src/middleware/requireMember.ts
+M	apps/api/src/routes/v1/auth.ts
+M	apps/api/src/routes/v1/index.ts
+M	apps/api/src/types/express.d.ts
+M	apps/web/app/login/page.tsx
+M	apps/web/app/signup/page.tsx
+M	apps/web/proxy.ts
+A	developer-companion
+M	docs/api.md
+M	docs/database.md
+M	docs/developer-setup.md
+M	packages/shared/src/index.ts
+M	packages/ui/src/components/pcic/app-shell.tsx
+M	supabase/config.toml
+M	supabase/migrations/README.md
+M	supabase/tests_rls.sql
