@@ -14,18 +14,27 @@ edits are invisible to code review, are not reproducible, do not survive a
 `supabase db reset`, and drift from what every other developer and production run.
 If a change is not in a migration, it does not exist.
 
-The existing `tracks` table is extended by migration `005_mentor_tracks.sql`.
-The feature fields are `id`, `mentor_id`, `domain_id`, `title`, `summary`,
-`difficulty`, `status`, `created_at`, and `updated_at`. The original `slug`,
-`estimated_weeks`, `created_by`, and `published_at` columns remain for
-compatibility. `difficulty` is the existing enum (`beginner`, `intermediate`,
-`advanced`); `status` uses the existing `content_status` enum (`draft`,
-`published`, `archived`). New API and RLS inserts are drafts only. `mentor_id`
-records ownership; new inserts and draft updates are RLS-limited to the owning
-mentor and their mentor domain. Active members can read published tracks,
-mentors can read their own tracks, and admins follow the existing
-`app.is_admin()` pattern. Historical tracks without a `created_by` remain
-unowned and are visible only when published or to admins.
+Migration `009_mentor_tracks.sql` extends the existing `tracks` table from
+`002_learning_content.sql`; it does not create a duplicate. The feature uses
+`id` (UUID primary key), `domain_id` (FK to `domains`), `created_by` (FK to
+`members`), `title`, `summary`, `difficulty`, `status`, `created_at`, and
+`updated_at`. Existing compatibility columns `slug`, `estimated_weeks`, and
+`published_at` remain. `difficulty` is the existing enum (`beginner`,
+`intermediate`, `advanced`); `status` uses the existing `content_status` enum
+(`draft`, `published`, `archived`). The existing `tracks_touch` trigger updates
+`updated_at`.
+
+| Caller                               | SELECT                                                 | INSERT                                         | UPDATE                                              |
+| ------------------------------------ | ------------------------------------------------------ | ---------------------------------------------- | --------------------------------------------------- |
+| Active member                        | Published tracks only                                  | Denied                                         | Denied                                              |
+| Active mentor                        | Published tracks and own tracks in domains they mentor | Own tracks in a domain they mentor, draft only | Own draft tracks in domains they mentor; draft only |
+| Active admin                         | All tracks                                             | Any domain, draft only                         | Any domain, draft only                              |
+| Anonymous, inactive, or other caller | Denied                                                 | Denied                                         | Denied                                              |
+
+RLS is enabled on `tracks`; no delete policy is defined. The API independently
+checks the caller's role and requested domain and always writes `status = draft`.
+Admins may work across domains per US-301. Browser reads use the caller's JWT
+directly against Supabase, so mentor drafts remain visible only to their creator.
 
 ## Local workflow
 

@@ -9,5 +9,5 @@ edits are not reproducible, do not survive a `supabase db reset`, and drift from
 what every other developer and production run. If a change is not in a
 migration, it does not exist.
 
-Use the next number in the existing sequence (currently `005`) and a short,
+Use the next number in the existing sequence (currently `009`) and a short,
 descriptive name.

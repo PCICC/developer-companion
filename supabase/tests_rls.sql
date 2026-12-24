@@ -27,15 +27,15 @@ select 'd0000000-0000-0000-0000-000000000004', id, 'mentor', true
   from domains where slug='data_science';
 
 -- A published track with one milestone, one project and a rubric.
-insert into tracks (id,domain_id,slug,title,status,mentor_id)
+insert into tracks (id,domain_id,slug,title,status,created_by)
 select '10000000-0000-0000-0000-000000000001', id,'js-basics','JavaScript Basics','published',
        'c0000000-0000-0000-0000-000000000003'
   from domains where slug='code_crafters';
-insert into tracks (id,domain_id,slug,title,status,mentor_id)
+insert into tracks (id,domain_id,slug,title,status,created_by)
 select '10000000-0000-0000-0000-000000000002', id,'secret','Unpublished Track','draft',
        'c0000000-0000-0000-0000-000000000003'
   from domains where slug='code_crafters';
-insert into tracks (id,domain_id,slug,title,status,mentor_id)
+insert into tracks (id,domain_id,slug,title,status,created_by)
 select '10000000-0000-0000-0000-000000000003', id,'other-mentor','Other Mentor Draft','draft',
        'd0000000-0000-0000-0000-000000000004'
   from domains where slug='data_science';
@@ -201,8 +201,20 @@ begin
   if n <> 0 then raise exception 'FAIL 18: mentor saw another mentor''s draft'; end if;
   raise notice 'PASS 17/18 mentor sees own draft but not another mentor''s draft';
 
+  update tracks set summary='Updated by the owning mentor'
+   where id='10000000-0000-0000-0000-000000000002';
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'FAIL 23: mentor could not update their own draft'; end if;
+  raise notice 'PASS 23 mentor can update their own draft';
+
+  update tracks set title='Unauthorized update'
+   where id='10000000-0000-0000-0000-000000000003';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL 24: mentor updated another mentor''s draft'; end if;
+  raise notice 'PASS 24 mentor cannot update another mentor''s draft';
+
   begin
-    insert into tracks (domain_id,slug,title,mentor_id)
+    insert into tracks (domain_id,slug,title,created_by)
     select id,'wrong-domain-track','Wrong Domain Track',
            'c0000000-0000-0000-0000-000000000003'
       from domains where slug='data_science';
@@ -212,7 +224,7 @@ begin
   end;
 
   begin
-    insert into tracks (domain_id,slug,title,mentor_id,status)
+    insert into tracks (domain_id,slug,title,created_by,status)
     select id,'published-directly','Published Directly',
            'c0000000-0000-0000-0000-000000000003','published'
       from domains where slug='code_crafters';
@@ -224,7 +236,9 @@ begin
   begin
     update tracks set status='published'
      where id='10000000-0000-0000-0000-000000000002';
-    raise exception 'FAIL 22: mentor published a track outside this story';
+    get diagnostics n = row_count;
+    if n <> 0 then raise exception 'FAIL 22: mentor published a draft'; end if;
+    raise notice 'PASS 22 publishing remains unavailable through direct RLS writes';
   exception when insufficient_privilege then
     raise notice 'PASS 22 publishing remains unavailable through direct RLS writes';
   end;
@@ -238,7 +252,7 @@ set local request.jwt.claims = '{"sub":"b0000000-0000-0000-0000-000000000002"}';
 do $$
 begin
   begin
-    insert into tracks (domain_id,slug,title,mentor_id)
+    insert into tracks (domain_id,slug,title,created_by)
     select id,'member-track','Member Track',
            'b0000000-0000-0000-0000-000000000002'
       from domains where slug='code_crafters';

@@ -20,6 +20,7 @@ Every error response is a single JSON shape (see
 - `message` — human-readable; safe to show to developers, not necessarily users.
 - `requestId` — correlation id, also returned on the `x-request-id` header, for
   matching a client error to server logs.
+- `fieldErrors` — optional field-to-message-array map on body validation errors.
 
 Throw an `AppError(status, code, message)` to produce a specific error; anything
 else becomes a generic `500 internal_error`.
@@ -100,8 +101,8 @@ Request:
 
 `title` is required (1–120 characters), `summary` is required (1–2,000
 characters), and `difficulty` must be `beginner`, `intermediate`, or `advanced`.
-`domainId` must be a UUID for one of the caller's mentor domains. Unknown fields,
-including `status`, are ignored.
+`domainId` must be a UUID; mentors must belong to that domain, while admins may
+use any domain. Unknown fields, including `status`, are ignored.
 
 Success: `201` with `{ "track": <Track> }`.
 
@@ -130,6 +131,12 @@ missing/invalid authentication, `403` for a non-mentor or a mentor outside the
 requested domain, and `422` for invalid input. Validation errors include a
 `fieldErrors` object keyed by field name, with an array of messages for each
 field.
+
+The API RLS integration tests create temporary users and use their real
+Supabase access tokens to query the table directly. To run them, set
+`SUPABASE_TEST_URL`, `SUPABASE_TEST_ANON_KEY`, and
+`SUPABASE_TEST_SERVICE_ROLE_KEY` to a local Supabase instance; the test refuses
+non-local URLs and removes the temporary rows and users afterward.
 
 ## Member profile
 
