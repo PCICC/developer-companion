@@ -5,6 +5,7 @@ import { eligibilityRouter } from "./eligibility";
 import { healthRouter } from "./health";
 import { onboardingRouter } from "./onboarding";
 import { profileRouter } from "./profile";
+import { tracksRouter } from "./tracks";
 
 /**
  * API v1 router, mounted at /api/v1 by src/index.ts.
@@ -22,3 +23,4 @@ v1Router.use("/auth", authRouter);
 v1Router.use("/eligibility", eligibilityRouter);
 v1Router.use("/profile", profileRouter);
 v1Router.use("/onboarding", onboardingRouter);
+v1Router.use("/tracks", tracksRouter);

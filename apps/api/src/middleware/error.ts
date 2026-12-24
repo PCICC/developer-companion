@@ -4,12 +4,19 @@ import type { ErrorRequestHandler, RequestHandler } from "express";
 export class AppError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly fieldErrors?: Record<string, string[]>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    fieldErrors?: Record<string, string[]>,
+  ) {
     super(message);
     this.name = "AppError";
     this.status = status;
     this.code = code;
+    this.fieldErrors = fieldErrors;
   }
 }
 
@@ -27,5 +34,10 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   const code = err instanceof AppError ? err.code : "internal_error";
   const message = err instanceof AppError ? err.message : "Internal server error";
 
-  res.status(status).json({ code, message, requestId: String(req.id) });
+  res.status(status).json({
+    code,
+    message,
+    requestId: String(req.id),
+    ...(err instanceof AppError && err.fieldErrors ? { fieldErrors: err.fieldErrors } : {}),
+  });
 };

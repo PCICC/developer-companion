@@ -5,29 +5,40 @@ grant all on all tables in schema public to anon, authenticated;
 grant all on all sequences in schema public to anon, authenticated;
 revoke select, insert, update, delete on xp_ledger from anon, authenticated;
 
--- Two members and one mentor, all in Code Crafters.
+-- Two members and two mentors in separate domains.
 insert into auth.users (id) values
  ('a0000000-0000-0000-0000-000000000001'),
  ('b0000000-0000-0000-0000-000000000002'),
- ('c0000000-0000-0000-0000-000000000003');
+ ('c0000000-0000-0000-0000-000000000003'),
+ ('d0000000-0000-0000-0000-000000000004');
 insert into members (id,email,full_name,student_id,status) values
  ('a0000000-0000-0000-0000-000000000001','a@uni.edu','Student A','S1','active'),
  ('b0000000-0000-0000-0000-000000000002','b@uni.edu','Student B','S2','active'),
- ('c0000000-0000-0000-0000-000000000003','m@uni.edu','Mentor M','S3','active');
+ ('c0000000-0000-0000-0000-000000000003','m@uni.edu','Mentor M','S3','active'),
+ ('d0000000-0000-0000-0000-000000000004','n@uni.edu','Mentor N','S4','active');
 insert into member_domains (member_id,domain_id,role,is_primary)
 select v.m, d.id, v.r::domain_role, true from domains d,
  (values ('a0000000-0000-0000-0000-000000000001'::uuid,'member'),
          ('b0000000-0000-0000-0000-000000000002'::uuid,'member'),
          ('c0000000-0000-0000-0000-000000000003'::uuid,'mentor')) v(m,r)
 where d.slug='code_crafters';
+insert into member_domains (member_id,domain_id,role,is_primary)
+select 'd0000000-0000-0000-0000-000000000004', id, 'mentor', true
+  from domains where slug='data_science';
 
 -- A published track with one milestone, one project and a rubric.
-insert into tracks (id,domain_id,slug,title,status)
-select '10000000-0000-0000-0000-000000000001', id,'js-basics','JavaScript Basics','published'
+insert into tracks (id,domain_id,slug,title,status,created_by)
+select '10000000-0000-0000-0000-000000000001', id,'js-basics','JavaScript Basics','published',
+       'c0000000-0000-0000-0000-000000000003'
   from domains where slug='code_crafters';
-insert into tracks (id,domain_id,slug,title,status)
-select '10000000-0000-0000-0000-000000000002', id,'secret','Unpublished Track','draft'
+insert into tracks (id,domain_id,slug,title,status,created_by)
+select '10000000-0000-0000-0000-000000000002', id,'secret','Unpublished Track','draft',
+       'c0000000-0000-0000-0000-000000000003'
   from domains where slug='code_crafters';
+insert into tracks (id,domain_id,slug,title,status,created_by)
+select '10000000-0000-0000-0000-000000000003', id,'other-mentor','Other Mentor Draft','draft',
+       'd0000000-0000-0000-0000-000000000004'
+  from domains where slug='data_science';
 insert into milestones (id,track_id,position,title,xp_value) values
  ('20000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',1,'Build a to-do app',0);
 insert into projects (id,milestone_id,title,problem_statement,deliverables,xp_value) values
@@ -172,5 +183,82 @@ begin
   get diagnostics n = row_count;
   if n > 0 then raise exception 'FAIL 16: client updated another member'; end if;
   raise notice 'PASS 16 client writes affect no rows (no write policies)';
+end $$;
+commit;
+
+\echo '=== Policy tests, as Mentor C (role authenticated) ==='
+begin;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"c0000000-0000-0000-0000-000000000003"}';
+do $$
+declare n int;
+begin
+  select count(*) into n from tracks
+   where id='10000000-0000-0000-0000-000000000002';
+  if n <> 1 then raise exception 'FAIL 17: mentor cannot see own draft'; end if;
+  select count(*) into n from tracks
+   where id='10000000-0000-0000-0000-000000000003';
+  if n <> 0 then raise exception 'FAIL 18: mentor saw another mentor''s draft'; end if;
+  raise notice 'PASS 17/18 mentor sees own draft but not another mentor''s draft';
+
+  update tracks set summary='Updated by the owning mentor'
+   where id='10000000-0000-0000-0000-000000000002';
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'FAIL 23: mentor could not update their own draft'; end if;
+  raise notice 'PASS 23 mentor can update their own draft';
+
+  update tracks set title='Unauthorized update'
+   where id='10000000-0000-0000-0000-000000000003';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL 24: mentor updated another mentor''s draft'; end if;
+  raise notice 'PASS 24 mentor cannot update another mentor''s draft';
+
+  begin
+    insert into tracks (domain_id,slug,title,created_by)
+    select id,'wrong-domain-track','Wrong Domain Track',
+           'c0000000-0000-0000-0000-000000000003'
+      from domains where slug='data_science';
+    raise exception 'FAIL 19: mentor created a track outside their domain';
+  exception when insufficient_privilege then
+    raise notice 'PASS 19 mentor cannot create a track in another domain';
+  end;
+
+  begin
+    insert into tracks (domain_id,slug,title,created_by,status)
+    select id,'published-directly','Published Directly',
+           'c0000000-0000-0000-0000-000000000003','published'
+      from domains where slug='code_crafters';
+    raise exception 'FAIL 21: mentor directly created a published track';
+  exception when insufficient_privilege then
+    raise notice 'PASS 21 tracks created through RLS start as drafts';
+  end;
+
+  begin
+    update tracks set status='published'
+     where id='10000000-0000-0000-0000-000000000002';
+    get diagnostics n = row_count;
+    if n <> 0 then raise exception 'FAIL 22: mentor published a draft'; end if;
+    raise notice 'PASS 22 publishing remains unavailable through direct RLS writes';
+  exception when insufficient_privilege then
+    raise notice 'PASS 22 publishing remains unavailable through direct RLS writes';
+  end;
+end $$;
+commit;
+
+\echo '=== Policy tests, as Student B (role authenticated) ==='
+begin;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"b0000000-0000-0000-0000-000000000002"}';
+do $$
+begin
+  begin
+    insert into tracks (domain_id,slug,title,created_by)
+    select id,'member-track','Member Track',
+           'b0000000-0000-0000-0000-000000000002'
+      from domains where slug='code_crafters';
+    raise exception 'FAIL 20: member created a track';
+  exception when insufficient_privilege then
+    raise notice 'PASS 20 member cannot create a track';
+  end;
 end $$;
 commit;
