@@ -13,6 +13,10 @@ import { validateBody } from "../../middleware/validate";
 
 export const tracksRouter: Router = Router();
 
+function getParam(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
+}
+
 async function assertCanManageTrack(
   trackId: string,
   memberId: string,
@@ -287,7 +291,8 @@ tracksRouter.patch(
   validateBody(RenameMilestoneSchema),
   async (req, res) => {
     const memberId = req.member?.id;
-    const { trackId, milestoneId } = req.params;
+    const trackId = getParam(req.params.trackId);
+    const milestoneId = getParam(req.params.milestoneId);
     const { title } = req.body as { title: string };
 
     if (!memberId) {
@@ -320,7 +325,8 @@ tracksRouter.patch(
 
 tracksRouter.delete("/:trackId/milestones/:milestoneId", requireMember, async (req, res) => {
   const memberId = req.member?.id;
-  const { trackId, milestoneId } = req.params;
+  const trackId = getParam(req.params.trackId);
+  const milestoneId = getParam(req.params.milestoneId);
 
   if (!memberId) {
     throw new AppError(401, "unauthenticated", "Sign in to delete a milestone.");
