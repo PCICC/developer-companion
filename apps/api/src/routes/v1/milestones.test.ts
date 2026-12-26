@@ -40,7 +40,7 @@ const validBody = {
 let updatedMilestone: Record<string, unknown> | undefined;
 let insertedMilestone: Record<string, unknown> | undefined;
 let deletedMilestone: Record<string, unknown> | undefined;
-let reorderPositions: Array<{ id: string; position: number }> = [];
+let reorderPositions: { id: string; position: number }[] = [];
 let hasProgress = false;
 let hasProject = false;
 let server: Server;
@@ -165,9 +165,7 @@ describe("Milestone API", () => {
           select: () => ({
             eq: () => ({
               limit: async () => ({
-                data: hasProject
-                  ? [{ id: "50000000-0000-4000-8000-000000000001" }]
-                  : [],
+                data: hasProject ? [{ id: "50000000-0000-4000-8000-000000000001" }] : [],
                 error: null,
               }),
             }),
@@ -541,10 +539,7 @@ describe("Milestone API", () => {
   });
 
   it("rejects an incomplete milestone order", async () => {
-    const response = await reorder(
-      { milestoneIds: [thirdMilestoneId, milestoneId] },
-      "mentor",
-    );
+    const response = await reorder({ milestoneIds: [thirdMilestoneId, milestoneId] }, "mentor");
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({ code: "invalid_milestone_order" });
   });
