@@ -145,7 +145,7 @@ tracksRouter.post(
   validateBody(CreateMilestoneSchema),
   async (req, res) => {
     const memberId = req.member?.id;
-    const trackId = req.params.trackId;
+    const trackId = getParam(req.params.trackId);
 
     const { title, objectives, estimatedHours } = req.body as {
       title: string;
@@ -217,7 +217,7 @@ tracksRouter.patch(
   validateBody(ReorderMilestonesSchema),
   async (req, res) => {
     const memberId = req.member?.id;
-    const trackId = req.params.trackId;
+    const trackId = getParam(req.params.trackId);
 
     const { milestoneIds } = req.body as {
       milestoneIds: string[];
