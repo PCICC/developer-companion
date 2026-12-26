@@ -13,6 +13,49 @@ import { validateBody } from "../../middleware/validate";
 
 export const tracksRouter: Router = Router();
 
+async function assertCanManageTrack(
+  trackId: string,
+  memberId: string,
+  role: string | undefined,
+  actionLabel: string,
+): Promise<{ id: string; domain_id: string }> {
+  const { data: track, error: trackError } = await admin
+    .from("tracks")
+    .select("id,domain_id")
+    .eq("id", trackId)
+    .maybeSingle();
+
+  if (trackError) throw trackError;
+
+  if (!track) {
+    throw new AppError(404, "track_not_found", "Track not found.");
+  }
+
+  if (role === "admin") {
+    return track;
+  }
+
+  if (role !== "mentor") {
+    throw new AppError(403, "forbidden", `Only mentors can ${actionLabel}.`);
+  }
+
+  const { data: membership, error: membershipError } = await admin
+    .from("member_domains")
+    .select("domain_id")
+    .eq("member_id", memberId)
+    .eq("domain_id", track.domain_id)
+    .eq("role", "mentor")
+    .maybeSingle();
+
+  if (membershipError) throw membershipError;
+
+  if (!membership) {
+    throw new AppError(403, "forbidden", "You cannot manage this track.");
+  }
+
+  return track;
+}
+
 // ============================================================================
 // CREATE TRACK
 // ============================================================================
@@ -110,63 +153,48 @@ tracksRouter.post(
       throw new AppError(401, "unauthenticated", "Sign in to add a milestone.");
     }
 
-    const { data: track, error: trackError } = await admin
-      .from("tracks")
-      .select("id,domain_id")
-      .eq("id", trackId)
-      .maybeSingle();
+    await assertCanManageTrack(trackId, memberId, req.role, "add milestones");
 
-    if (trackError) throw trackError;
+    let milestone = null;
 
-    if (!track) {
-      throw new AppError(404, "track_not_found", "Track not found.");
-    }
-
-    if (req.role !== "admin") {
-      if (req.role !== "mentor") {
-        throw new AppError(403, "forbidden", "Only mentors can add milestones.");
-      }
-
-      const { data: membership, error: membershipError } = await admin
-        .from("member_domains")
-        .select("domain_id")
-        .eq("member_id", memberId)
-        .eq("domain_id", track.domain_id)
-        .eq("role", "mentor")
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data: lastMilestone, error: positionError } = await admin
+        .from("milestones")
+        .select("position")
+        .eq("track_id", trackId)
+        .order("position", { ascending: false })
+        .limit(1)
         .maybeSingle();
 
-      if (membershipError) throw membershipError;
+      if (positionError) throw positionError;
 
-      if (!membership) {
-        throw new AppError(403, "forbidden", "You cannot manage this track.");
+      const nextPosition = Number(lastMilestone?.position ?? 0) + 1;
+
+      const { data, error: insertError } = await admin
+        .from("milestones")
+        .insert({
+          track_id: trackId,
+          position: nextPosition,
+          title,
+          objectives,
+          estimated_hours: estimatedHours,
+        })
+        .select("id,track_id,position,title,objectives,estimated_hours,created_at,updated_at")
+        .single();
+
+      if (!insertError && data) {
+        milestone = data;
+        break;
       }
+
+      if (insertError?.code === "23505" && attempt < 2) {
+        continue;
+      }
+
+      throw new AppError(500, "milestone_create_failed", "Could not create the milestone.");
     }
 
-    const { data: lastMilestone, error: positionError } = await admin
-      .from("milestones")
-      .select("position")
-      .eq("track_id", trackId)
-      .order("position", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (positionError) throw positionError;
-
-    const nextPosition = Number(lastMilestone?.position ?? 0) + 1;
-
-    const { data: milestone, error: insertError } = await admin
-      .from("milestones")
-      .insert({
-        track_id: trackId,
-        position: nextPosition,
-        title,
-        objectives,
-        estimated_hours: estimatedHours,
-      })
-      .select("id,track_id,position,title,objectives,estimated_hours,created_at,updated_at")
-      .single();
-
-    if (insertError || !milestone) {
+    if (!milestone) {
       throw new AppError(500, "milestone_create_failed", "Could not create the milestone.");
     }
 
@@ -195,37 +223,7 @@ tracksRouter.patch(
       throw new AppError(401, "unauthenticated", "Sign in to reorder milestones.");
     }
 
-    const { data: track, error: trackError } = await admin
-      .from("tracks")
-      .select("id,domain_id")
-      .eq("id", trackId)
-      .maybeSingle();
-
-    if (trackError) throw trackError;
-
-    if (!track) {
-      throw new AppError(404, "track_not_found", "Track not found.");
-    }
-
-    if (req.role !== "admin") {
-      if (req.role !== "mentor") {
-        throw new AppError(403, "forbidden", "Only mentors can reorder milestones.");
-      }
-
-      const { data: membership, error: membershipError } = await admin
-        .from("member_domains")
-        .select("domain_id")
-        .eq("member_id", memberId)
-        .eq("domain_id", track.domain_id)
-        .eq("role", "mentor")
-        .maybeSingle();
-
-      if (membershipError) throw membershipError;
-
-      if (!membership) {
-        throw new AppError(403, "forbidden", "You cannot manage this track.");
-      }
-    }
+    await assertCanManageTrack(trackId, memberId, req.role, "reorder milestones");
 
     const { data: milestones, error: milestonesError } = await admin
       .from("milestones")
@@ -238,6 +236,7 @@ tracksRouter.patch(
 
     if (
       existingIds.size !== milestoneIds.length ||
+      new Set(milestoneIds).size !== milestoneIds.length ||
       milestoneIds.some((id) => !existingIds.has(id))
     ) {
       throw new AppError(
@@ -248,13 +247,27 @@ tracksRouter.patch(
     }
 
     for (const [index, id] of milestoneIds.entries()) {
+      const { error: tempError } = await admin
+        .from("milestones")
+        .update({ position: -(index + 1) })
+        .eq("id", id)
+        .eq("track_id", trackId);
+
+      if (tempError) {
+        throw new AppError(500, "milestone_reorder_failed", "Could not reorder milestones.");
+      }
+    }
+
+    for (const [index, id] of milestoneIds.entries()) {
       const { error: updateError } = await admin
         .from("milestones")
         .update({ position: index + 1 })
         .eq("id", id)
         .eq("track_id", trackId);
 
-      if (updateError) throw updateError;
+      if (updateError) {
+        throw new AppError(500, "milestone_reorder_failed", "Could not reorder milestones.");
+      }
     }
 
     res.status(200).json({
@@ -281,37 +294,7 @@ tracksRouter.patch(
       throw new AppError(401, "unauthenticated", "Sign in to rename a milestone.");
     }
 
-    const { data: track, error: trackError } = await admin
-      .from("tracks")
-      .select("id,domain_id")
-      .eq("id", trackId)
-      .maybeSingle();
-
-    if (trackError) throw trackError;
-
-    if (!track) {
-      throw new AppError(404, "track_not_found", "Track not found.");
-    }
-
-    if (req.role !== "admin") {
-      if (req.role !== "mentor") {
-        throw new AppError(403, "forbidden", "Only mentors can rename milestones.");
-      }
-
-      const { data: membership, error: membershipError } = await admin
-        .from("member_domains")
-        .select("domain_id")
-        .eq("member_id", memberId)
-        .eq("domain_id", track.domain_id)
-        .eq("role", "mentor")
-        .maybeSingle();
-
-      if (membershipError) throw membershipError;
-
-      if (!membership) {
-        throw new AppError(403, "forbidden", "You cannot manage this track.");
-      }
-    }
+    await assertCanManageTrack(trackId, memberId, req.role, "rename milestones");
 
     const { data: milestone, error: updateError } = await admin
       .from("milestones")
@@ -343,41 +326,8 @@ tracksRouter.delete("/:trackId/milestones/:milestoneId", requireMember, async (r
     throw new AppError(401, "unauthenticated", "Sign in to delete a milestone.");
   }
 
-  // Find the track.
-  const { data: track, error: trackError } = await admin
-    .from("tracks")
-    .select("id,domain_id")
-    .eq("id", trackId)
-    .maybeSingle();
+  await assertCanManageTrack(trackId, memberId, req.role, "delete milestones");
 
-  if (trackError) throw trackError;
-
-  if (!track) {
-    throw new AppError(404, "track_not_found", "Track not found.");
-  }
-
-  // Check mentor or admin authorization.
-  if (req.role !== "admin") {
-    if (req.role !== "mentor") {
-      throw new AppError(403, "forbidden", "Only mentors can delete milestones.");
-    }
-
-    const { data: membership, error: membershipError } = await admin
-      .from("member_domains")
-      .select("domain_id")
-      .eq("member_id", memberId)
-      .eq("domain_id", track.domain_id)
-      .eq("role", "mentor")
-      .maybeSingle();
-
-    if (membershipError) throw membershipError;
-
-    if (!membership) {
-      throw new AppError(403, "forbidden", "You cannot manage this track.");
-    }
-  }
-
-  // Confirm that this milestone belongs to this track.
   const { data: milestone, error: milestoneError } = await admin
     .from("milestones")
     .select("id")
@@ -391,7 +341,6 @@ tracksRouter.delete("/:trackId/milestones/:milestoneId", requireMember, async (r
     throw new AppError(404, "milestone_not_found", "Milestone not found.");
   }
 
-  // Protect member progress from being deleted.
   const { data: progress, error: progressError } = await admin
     .from("milestone_progress")
     .select("milestone_id")
@@ -408,16 +357,15 @@ tracksRouter.delete("/:trackId/milestones/:milestoneId", requireMember, async (r
     );
   }
 
-  // Protect an existing project brief from being deleted.
-  const { data: project, error: projectError } = await admin
+  const { data: projects, error: projectError } = await admin
     .from("projects")
     .select("id")
     .eq("milestone_id", milestoneId)
-    .maybeSingle();
+    .limit(1);
 
   if (projectError) throw projectError;
 
-  if (project) {
+  if (projects && projects.length > 0) {
     throw new AppError(
       409,
       "milestone_has_project",
@@ -425,7 +373,6 @@ tracksRouter.delete("/:trackId/milestones/:milestoneId", requireMember, async (r
     );
   }
 
-  // Delete the milestone.
   const { data: deletedMilestone, error: deleteError } = await admin
     .from("milestones")
     .delete()
