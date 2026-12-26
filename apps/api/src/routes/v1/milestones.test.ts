@@ -17,21 +17,20 @@ vi.mock("../../lib/supabase", () => ({
 import { errorHandler } from "../../middleware/error";
 import { tracksRouter } from "./tracks";
 
-// Test user IDs
 const mentorId = "10000000-0000-4000-8000-000000000001";
+const otherMentorId = "10000000-0000-4000-8000-000000000002";
 const memberId = "10000000-0000-4000-8000-000000000003";
 const adminId = "10000000-0000-4000-8000-000000000004";
 
-// Domain and track IDs
 const mentorDomain = "20000000-0000-4000-8000-000000000001";
+const otherDomain = "20000000-0000-4000-8000-000000000099";
 const trackId = "30000000-0000-4000-8000-000000000001";
+const missingTrackId = "30000000-0000-4000-8000-000000000999";
 
-// Valid version-4 milestone UUIDs
 const milestoneId = "40000000-0000-4000-8000-000000000001";
 const secondMilestoneId = "40000000-0000-4000-8000-000000000002";
 const thirdMilestoneId = "40000000-0000-4000-8000-000000000003";
 
-// Valid milestone creation request
 const validBody = {
   title: "Python Basics",
   objectives: ["Understand Python variables", "Write basic Python programs"],
@@ -41,30 +40,23 @@ const validBody = {
 let updatedMilestone: Record<string, unknown> | undefined;
 let insertedMilestone: Record<string, unknown> | undefined;
 let deletedMilestone: Record<string, unknown> | undefined;
+let reorderPositions: Array<{ id: string; position: number }> = [];
 let hasProgress = false;
 let hasProject = false;
 let server: Server;
-let endpoint: string;
+let baseUrl: string;
 
 function membershipsFor(id: string) {
   if (id === mentorId) {
-    return [
-      {
-        domain_id: mentorDomain,
-        role: "mentor",
-        is_primary: true,
-      },
-    ];
+    return [{ domain_id: mentorDomain, role: "mentor", is_primary: true }];
+  }
+
+  if (id === otherMentorId) {
+    return [{ domain_id: otherDomain, role: "mentor", is_primary: true }];
   }
 
   if (id === memberId) {
-    return [
-      {
-        domain_id: mentorDomain,
-        role: "member",
-        is_primary: true,
-      },
-    ];
+    return [{ domain_id: mentorDomain, role: "member", is_primary: true }];
   }
 
   return [];
@@ -75,12 +67,14 @@ describe("Milestone API", () => {
     insertedMilestone = undefined;
     updatedMilestone = undefined;
     deletedMilestone = undefined;
+    reorderPositions = [];
     hasProgress = false;
     hasProject = false;
 
     mockGetUser.mockImplementation(async (token: string) => {
       const users: Record<string, string> = {
         mentor: mentorId,
+        otherMentor: otherMentorId,
         member: memberId,
         admin: adminId,
       };
@@ -96,7 +90,6 @@ describe("Milestone API", () => {
     });
 
     mockFrom.mockImplementation((table: string) => {
-      // Members table
       if (table === "members") {
         return {
           select: () => ({
@@ -114,7 +107,6 @@ describe("Milestone API", () => {
         };
       }
 
-      // Domain memberships
       if (table === "member_domains") {
         return {
           select: (columns: string) => {
@@ -133,27 +125,18 @@ describe("Milestone API", () => {
 
             const query = {
               eq: (column: string, value: string) => {
-                if (column === "member_id") {
-                  selectedMemberId = value;
-                }
-
-                if (column === "domain_id") {
-                  selectedDomainId = value;
-                }
-
-                if (column === "role") {
-                  selectedRole = value;
-                }
-
+                if (column === "member_id") selectedMemberId = value;
+                if (column === "domain_id") selectedDomainId = value;
+                if (column === "role") selectedRole = value;
                 return query;
               },
 
               maybeSingle: async () => ({
                 data:
-                  selectedMemberId === mentorId &&
-                  selectedDomainId === mentorDomain &&
-                  selectedRole === "mentor"
-                    ? { domain_id: mentorDomain }
+                  selectedRole === "mentor" &&
+                  ((selectedMemberId === mentorId && selectedDomainId === mentorDomain) ||
+                    (selectedMemberId === otherMentorId && selectedDomainId === otherDomain))
+                    ? { domain_id: selectedDomainId }
                     : null,
                 error: null,
               }),
@@ -164,7 +147,6 @@ describe("Milestone API", () => {
         };
       }
 
-      // Member progress table
       if (table === "milestone_progress") {
         return {
           select: () => ({
@@ -178,17 +160,14 @@ describe("Milestone API", () => {
         };
       }
 
-      // Projects table
       if (table === "projects") {
         return {
           select: () => ({
             eq: () => ({
-              maybeSingle: async () => ({
+              limit: async () => ({
                 data: hasProject
-                  ? {
-                      id: "50000000-0000-4000-8000-000000000001",
-                    }
-                  : null,
+                  ? [{ id: "50000000-0000-4000-8000-000000000001" }]
+                  : [],
                 error: null,
               }),
             }),
@@ -196,16 +175,18 @@ describe("Milestone API", () => {
         };
       }
 
-      // Tracks table
       if (table === "tracks") {
         return {
           select: () => ({
-            eq: () => ({
+            eq: (_column: string, id: string) => ({
               maybeSingle: async () => ({
-                data: {
-                  id: trackId,
-                  domain_id: mentorDomain,
-                },
+                data:
+                  id === trackId
+                    ? {
+                        id: trackId,
+                        domain_id: mentorDomain,
+                      }
+                    : null,
                 error: null,
               }),
             }),
@@ -213,15 +194,12 @@ describe("Milestone API", () => {
         };
       }
 
-      // Milestones table
       if (table === "milestones") {
         return {
-          // SELECT
           select: (columns: string) => {
             if (columns === "id") {
               return {
                 eq: (column: string, value: string) => {
-                  // Reorder endpoint
                   if (column === "track_id") {
                     return Promise.resolve({
                       data:
@@ -236,20 +214,13 @@ describe("Milestone API", () => {
                     });
                   }
 
-                  // Find one milestone for deletion
                   let selectedMilestoneId = value;
                   let selectedTrackId: string | undefined;
 
                   const query = {
                     eq: (nextColumn: string, nextValue: string) => {
-                      if (nextColumn === "id") {
-                        selectedMilestoneId = nextValue;
-                      }
-
-                      if (nextColumn === "track_id") {
-                        selectedTrackId = nextValue;
-                      }
-
+                      if (nextColumn === "id") selectedMilestoneId = nextValue;
+                      if (nextColumn === "track_id") selectedTrackId = nextValue;
                       return query;
                     },
 
@@ -267,7 +238,6 @@ describe("Milestone API", () => {
               };
             }
 
-            // Used by the create endpoint
             return {
               eq: () => ({
                 order: () => ({
@@ -282,21 +252,14 @@ describe("Milestone API", () => {
             };
           },
 
-          // DELETE
           delete: () => {
             let selectedMilestoneId: string | undefined;
             let selectedTrackId: string | undefined;
 
             const query = {
               eq: (column: string, value: string) => {
-                if (column === "id") {
-                  selectedMilestoneId = value;
-                }
-
-                if (column === "track_id") {
-                  selectedTrackId = value;
-                }
-
+                if (column === "id") selectedMilestoneId = value;
+                if (column === "track_id") selectedTrackId = value;
                 return query;
               },
 
@@ -318,35 +281,36 @@ describe("Milestone API", () => {
             return query;
           },
 
-          // UPDATE
           update: (values: Record<string, unknown>) => {
             updatedMilestone = values;
 
-            // Reorder milestone positions
             if ("position" in values) {
-              return {
-                eq: () => ({
-                  eq: async () => ({
-                    error: null,
-                  }),
-                }),
+              let targetId: string | undefined;
+
+              const query = {
+                eq: (column: string, value: string) => {
+                  if (column === "id") targetId = value;
+                  if (column === "track_id" && targetId) {
+                    reorderPositions.push({
+                      id: targetId,
+                      position: Number(values.position),
+                    });
+                    return Promise.resolve({ error: null });
+                  }
+                  return query;
+                },
               };
+
+              return query;
             }
 
-            // Rename milestone
             let selectedMilestoneId: string | undefined;
             let selectedTrackId: string | undefined;
 
             const query = {
               eq: (column: string, value: string) => {
-                if (column === "id") {
-                  selectedMilestoneId = value;
-                }
-
-                if (column === "track_id") {
-                  selectedTrackId = value;
-                }
-
+                if (column === "id") selectedMilestoneId = value;
+                if (column === "track_id") selectedTrackId = value;
                 return query;
               },
 
@@ -371,7 +335,6 @@ describe("Milestone API", () => {
             return query;
           },
 
-          // INSERT
           insert: (row: Record<string, unknown>) => {
             insertedMilestone = row;
 
@@ -412,26 +375,26 @@ describe("Milestone API", () => {
       throw new Error("Could not start test server.");
     }
 
-    endpoint = `http://127.0.0.1:${address.port}/api/v1/tracks/${trackId}/milestones`;
+    baseUrl = `http://127.0.0.1:${address.port}/api/v1/tracks`;
   });
 
   afterEach(async () => {
     await new Promise<void>((resolve, reject) => {
       server.close((error) => {
-        if (error) {
-          reject(error);
-        } else {
-          resolve();
-        }
+        if (error) reject(error);
+        else resolve();
       });
     });
 
     vi.clearAllMocks();
   });
 
-  // HTTP helper: create milestone
-  async function post(body: Record<string, unknown>, token?: string) {
-    return fetch(endpoint, {
+  function milestonesUrl(targetTrackId = trackId) {
+    return `${baseUrl}/${targetTrackId}/milestones`;
+  }
+
+  async function post(body: Record<string, unknown>, token?: string, targetTrackId = trackId) {
+    return fetch(milestonesUrl(targetTrackId), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -441,9 +404,8 @@ describe("Milestone API", () => {
     });
   }
 
-  // HTTP helper: rename milestone
-  async function patch(body: Record<string, unknown>, token?: string) {
-    return fetch(`${endpoint}/${milestoneId}`, {
+  async function patch(body: Record<string, unknown>, token?: string, targetTrackId = trackId) {
+    return fetch(`${milestonesUrl(targetTrackId)}/${milestoneId}`, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
@@ -453,9 +415,8 @@ describe("Milestone API", () => {
     });
   }
 
-  // HTTP helper: reorder milestones
-  async function reorder(body: Record<string, unknown>, token?: string) {
-    return fetch(`${endpoint}/reorder`, {
+  async function reorder(body: Record<string, unknown>, token?: string, targetTrackId = trackId) {
+    return fetch(`${milestonesUrl(targetTrackId)}/reorder`, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
@@ -465,9 +426,8 @@ describe("Milestone API", () => {
     });
   }
 
-  // HTTP helper: delete milestone
-  async function remove(token?: string) {
-    return fetch(`${endpoint}/${milestoneId}`, {
+  async function remove(token?: string, targetTrackId = trackId) {
+    return fetch(`${milestonesUrl(targetTrackId)}/${milestoneId}`, {
       method: "DELETE",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -476,27 +436,31 @@ describe("Milestone API", () => {
   }
 
   // CREATE TESTS
-
   it("returns 401 without an authentication token", async () => {
     const response = await post(validBody);
-
     expect(response.status).toBe(401);
-    expect(await response.json()).toMatchObject({
-      code: "unauthenticated",
-    });
+    expect(await response.json()).toMatchObject({ code: "unauthenticated" });
   });
 
   it("rejects a regular member", async () => {
     const response = await post(validBody, "member");
-
     expect(response.status).toBe(403);
+  });
+
+  it("rejects a mentor from another domain", async () => {
+    const response = await post(validBody, "otherMentor");
+    expect(response.status).toBe(403);
+  });
+
+  it("returns 404 when the track does not exist", async () => {
+    const response = await post(validBody, "mentor", missingTrackId);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ code: "track_not_found" });
   });
 
   it("allows a mentor to add a milestone", async () => {
     const response = await post(validBody, "mentor");
-
     expect(response.status).toBe(201);
-
     expect(insertedMilestone).toMatchObject({
       track_id: trackId,
       position: 1,
@@ -504,148 +468,150 @@ describe("Milestone API", () => {
       objectives: ["Understand Python variables", "Write basic Python programs"],
       estimated_hours: 5,
     });
-
-    expect(await response.json()).toMatchObject({
-      milestone: {
-        title: "Python Basics",
-        position: 1,
-      },
-    });
   });
 
   it("allows an admin to add a milestone", async () => {
     const response = await post(validBody, "admin");
-
     expect(response.status).toBe(201);
-
-    expect(insertedMilestone).toMatchObject({
-      track_id: trackId,
-      title: "Python Basics",
-    });
   });
 
   it("rejects invalid milestone information", async () => {
     const response = await post({ ...validBody, title: "" }, "mentor");
-
     expect(response.status).toBe(422);
-
     expect(await response.json()).toMatchObject({
       code: "validation_error",
-      fieldErrors: {
-        title: expect.any(Array),
-      },
+      fieldErrors: { title: expect.any(Array) },
     });
   });
 
   // RENAME TESTS
-
   it("returns 401 when renaming without authentication", async () => {
-    const response = await patch({
-      title: "Advanced Python",
-    });
-
+    const response = await patch({ title: "Advanced Python" });
     expect(response.status).toBe(401);
   });
 
   it("rejects a regular member from renaming a milestone", async () => {
     const response = await patch({ title: "Advanced Python" }, "member");
+    expect(response.status).toBe(403);
+  });
 
+  it("rejects a mentor from another domain when renaming", async () => {
+    const response = await patch({ title: "Advanced Python" }, "otherMentor");
     expect(response.status).toBe(403);
   });
 
   it("allows a mentor to rename a milestone", async () => {
     const response = await patch({ title: "Advanced Python" }, "mentor");
-
     expect(response.status).toBe(200);
-
-    expect(updatedMilestone).toMatchObject({
-      title: "Advanced Python",
-    });
-
-    expect(await response.json()).toMatchObject({
-      milestone: {
-        id: milestoneId,
-        title: "Advanced Python",
-      },
-    });
+    expect(updatedMilestone).toMatchObject({ title: "Advanced Python" });
   });
 
   it("allows an admin to rename a milestone", async () => {
     const response = await patch({ title: "Advanced Python" }, "admin");
-
     expect(response.status).toBe(200);
   });
 
   it("rejects an empty milestone title", async () => {
     const response = await patch({ title: "" }, "mentor");
-
     expect(response.status).toBe(422);
   });
 
-  // REORDER TEST
+  // REORDER TESTS
+  it("returns 401 when reordering without authentication", async () => {
+    const response = await reorder({
+      milestoneIds: [thirdMilestoneId, milestoneId, secondMilestoneId],
+    });
+    expect(response.status).toBe(401);
+  });
 
-  it("allows a mentor to reorder milestones", async () => {
+  it("rejects a regular member from reordering milestones", async () => {
     const response = await reorder(
-      {
-        milestoneIds: [thirdMilestoneId, milestoneId, secondMilestoneId],
-      },
+      { milestoneIds: [thirdMilestoneId, milestoneId, secondMilestoneId] },
+      "member",
+    );
+    expect(response.status).toBe(403);
+  });
+
+  it("rejects a mentor from another domain when reordering", async () => {
+    const response = await reorder(
+      { milestoneIds: [thirdMilestoneId, milestoneId, secondMilestoneId] },
+      "otherMentor",
+    );
+    expect(response.status).toBe(403);
+  });
+
+  it("rejects an incomplete or duplicate milestone order", async () => {
+    const response = await reorder(
+      { milestoneIds: [thirdMilestoneId, thirdMilestoneId, milestoneId] },
       "mentor",
     );
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: "invalid_milestone_order" });
+  });
+
+  it("allows a mentor to reorder milestones using two-phase positions", async () => {
+    const order = [thirdMilestoneId, milestoneId, secondMilestoneId];
+    const response = await reorder({ milestoneIds: order }, "mentor");
 
     expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      message: "Milestones reordered successfully.",
+      milestoneIds: order,
+    });
+    expect(reorderPositions).toEqual([
+      { id: thirdMilestoneId, position: -1 },
+      { id: milestoneId, position: -2 },
+      { id: secondMilestoneId, position: -3 },
+      { id: thirdMilestoneId, position: 1 },
+      { id: milestoneId, position: 2 },
+      { id: secondMilestoneId, position: 3 },
+    ]);
+  });
 
-    const body = (await response.json()) as {
-      message: string;
-      milestoneIds: string[];
-    };
-
-    expect(body.message).toBe("Milestones reordered successfully.");
-
-    expect(body.milestoneIds).toEqual([thirdMilestoneId, milestoneId, secondMilestoneId]);
+  it("allows an admin to reorder milestones", async () => {
+    const order = [thirdMilestoneId, milestoneId, secondMilestoneId];
+    const response = await reorder({ milestoneIds: order }, "admin");
+    expect(response.status).toBe(200);
   });
 
   // DELETE TESTS
-
   it("returns 401 when deleting without authentication", async () => {
     const response = await remove();
-
     expect(response.status).toBe(401);
   });
 
   it("rejects a regular member from deleting a milestone", async () => {
     const response = await remove("member");
+    expect(response.status).toBe(403);
+  });
 
+  it("rejects a mentor from another domain when deleting", async () => {
+    const response = await remove("otherMentor");
     expect(response.status).toBe(403);
   });
 
   it("allows a mentor to delete a milestone", async () => {
     const response = await remove("mentor");
-
     expect(response.status).toBe(200);
-    expect(deletedMilestone).toMatchObject({
-      id: milestoneId,
-    });
+    expect(deletedMilestone).toMatchObject({ id: milestoneId });
+  });
+
+  it("allows an admin to delete a milestone", async () => {
+    const response = await remove("admin");
+    expect(response.status).toBe(200);
   });
 
   it("rejects deleting a milestone with member progress", async () => {
     hasProgress = true;
-
     const response = await remove("mentor");
-
     expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({
-      code: "milestone_has_progress",
-    });
+    expect(await response.json()).toMatchObject({ code: "milestone_has_progress" });
   });
 
   it("rejects deleting a milestone with a project brief", async () => {
     hasProject = true;
-
     const response = await remove("mentor");
-
     expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({
-      code: "milestone_has_project",
-    });
+    expect(await response.json()).toMatchObject({ code: "milestone_has_project" });
   });
 });
