@@ -5,3 +5,4 @@ export * from "./schemas/tracks";
 export * from "./schemas/auth";
 export * from "./schemas/profile";
 export * from "./schemas/onboarding";
+export * from "./schemas/milestones";
