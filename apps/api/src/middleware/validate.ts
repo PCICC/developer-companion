@@ -12,7 +12,12 @@ export function validateBody(schema: ZodType): RequestHandler {
   return (req, _res, next) => {
     const result = schema.safeParse(req.body);
     if (!result.success) {
-      next(new AppError(422, "validation_error", "Request body failed validation."));
+      const fieldErrors = result.error.issues.reduce<Record<string, string[]>>((errors, issue) => {
+        const field = issue.path.join(".") || "_form";
+        (errors[field] ??= []).push(issue.message);
+        return errors;
+      }, {});
+      next(new AppError(422, "validation_error", "Request body failed validation.", fieldErrors));
       return;
     }
     req.body = result.data;

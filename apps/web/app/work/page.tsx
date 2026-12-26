@@ -1,448 +1,415 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { AppShell, Badge, Button, Card, CardContent, PageHeader } from "@pcic/ui";
 import { useAuth } from "../../lib/auth/auth-context";
 
-type TaskStatus = "Pending" | "Submitted" | "Approved";
-
-interface TaskStep {
+interface Person {
   id: string;
-  title: string;
-  detail: string;
-  estimate: string;
+  name: string;
+  role: "Mentor" | "Peer";
+  track: "Code Crafters" | "Data Science" | "Cyber Security";
+  focus: string;
+  availability: string;
+  bio: string;
 }
 
-interface Task {
-  id: number;
+interface Announcement {
   title: string;
-  domain: string;
+  category: string;
+  date: string;
   description: string;
-  deadline: string;
-  status: TaskStatus;
-  steps: TaskStep[];
 }
 
-const STORAGE_KEY = "pcic-selected-domain";
-const TASKS_STORAGE_KEY = "pcic-demo-tasks-v2";
-const STEPS_STORAGE_KEY = "pcic-task-steps-done";
+interface Activity {
+  title: string;
+  type: string;
+  date: string;
+  description: string;
+}
 
-const defaultSteps: TaskStep[] = [
+interface Discussion {
+  title: string;
+  category: "Learning" | "Projects" | "Resources";
+  description: string;
+}
+
+const PEOPLE: Person[] = [
   {
-    id: "brief",
-    title: "Read the project brief & acceptance criteria",
-    detail: "Confirm required features, inputs/outputs, and edge cases.",
-    estimate: "15 min",
+    id: "p1",
+    name: "Abel Tadesse",
+    role: "Mentor",
+    track: "Code Crafters",
+    focus: "Full-Stack Web & System Design",
+    availability: "Thu - 4:00 PM",
+    bio: "Helps members structure frontend architecture, debug APIs, and review milestone submissions.",
   },
   {
-    id: "plan",
-    title: "Outline structure & wireframes",
-    detail: "Sketch the layout, states, and data flow before coding.",
-    estimate: "30 min",
+    id: "p2",
+    name: "Sara Mekonnen",
+    role: "Mentor",
+    track: "Data Science",
+    focus: "Applied ML & Data Storytelling",
+    availability: "Wed - 5:00 PM",
+    bio: "Guides learners on exploratory analysis, feature engineering, and clear visual reporting.",
   },
   {
-    id: "build",
-    title: "Implement & test the solution",
-    detail: "Build the core functionality and verify common scenarios.",
-    estimate: "60 min",
+    id: "p3",
+    name: "Robel Gebremedhin",
+    role: "Mentor",
+    track: "Cyber Security",
+    focus: "Network Defense & AppSec",
+    availability: "Fri - 3:30 PM",
+    bio: "Supports members with threat modeling, Linux security fundamentals, and safe lab setups.",
   },
   {
-    id: "review",
-    title: "Polish & prepare submission",
-    detail: "Clean up code/notes and double-check against task requirements.",
-    estimate: "15 min",
+    id: "p4",
+    name: "Hanna Bekele",
+    role: "Peer",
+    track: "Code Crafters",
+    focus: "Responsive UI & TypeScript",
+    availability: "Open to pair",
+    bio: "Currently building the responsive interface milestone and happy to review layout pull requests.",
+  },
+  {
+    id: "p5",
+    name: "Dawit Tadesse",
+    role: "Peer",
+    track: "Data Science",
+    focus: "Python & Statistical Analysis",
+    availability: "Study group - Sat",
+    bio: "Working through dataset cleaning and visualization exercises with fellow Data Science members.",
+  },
+  {
+    id: "p6",
+    name: "Selamawit Girma",
+    role: "Peer",
+    track: "Cyber Security",
+    focus: "Packet Analysis & Firewalls",
+    availability: "Open to pair",
+    bio: "Exploring network security assessments and sharing lab walkthrough notes with the track.",
   },
 ];
 
-const initialTasks: Task[] = [
+const ANNOUNCEMENTS: Announcement[] = [
   {
-    id: 1,
-    title: "Programming fundamentals",
-    domain: "Code Crafters",
+    title: "Welcome to the PCIC Community",
+    category: "Community",
+    date: "December 2026",
     description:
-      "Complete introductory programming exercises and demonstrate your problem-solving skills.",
-    deadline: "December 05, 2026",
-    status: "Pending",
-    steps: defaultSteps,
+      "Connect with fellow developers, exchange ideas, and support each other throughout your learning journey.",
   },
   {
-    id: 2,
-    title: "Build your first application",
-    domain: "Code Crafters",
+    title: "Share Your Learning Progress",
+    category: "Announcement",
+    date: "December 2026",
     description:
-      "Create a simple application that demonstrates your understanding of programming concepts.",
-    deadline: "December 12, 2026",
-    status: "Pending",
-    steps: defaultSteps,
-  },
-  {
-    id: 3,
-    title: "Build a responsive web interface",
-    domain: "Code Crafters",
-    description:
-      "Create a responsive interface using the project requirements and demonstrate your understanding of frontend development.",
-    deadline: "December 17, 2026",
-    status: "Pending",
-    steps: [
-      {
-        id: "brief",
-        title: "Read the project brief",
-        detail: "Review layout expectations, breakpoints, and content sections.",
-        estimate: "15 min",
-      },
-      {
-        id: "wireframes",
-        title: "Create wireframes",
-        detail: "Plan desktop and mobile layout structure before styling.",
-        estimate: "30 min",
-      },
-      {
-        id: "build-ui",
-        title: "Build the responsive interface",
-        detail: "Implement components cleanly across desktop and mobile viewports.",
-        estimate: "60 min",
-      },
-      {
-        id: "verify",
-        title: "Check spacing, states & readiness",
-        detail: "Verify navigation, contrast, and interactive states before submitting.",
-        estimate: "15 min",
-      },
-    ],
-  },
-  {
-    id: 4,
-    title: "Introduction to data analysis",
-    domain: "Data Science",
-    description: "Explore a dataset, identify meaningful patterns, and summarize your findings.",
-    deadline: "December 05, 2026",
-    status: "Pending",
-    steps: defaultSteps,
-  },
-  {
-    id: 5,
-    title: "Data visualization exercise",
-    domain: "Data Science",
-    description: "Present useful insights from a dataset using appropriate visualization methods.",
-    deadline: "December 12, 2026",
-    status: "Pending",
-    steps: defaultSteps,
-  },
-  {
-    id: 6,
-    title: "Cybersecurity fundamentals",
-    domain: "Cyber Security",
-    description:
-      "Demonstrate your understanding of basic security principles and common digital threats.",
-    deadline: "December 05, 2026",
-    status: "Pending",
-    steps: defaultSteps,
-  },
-  {
-    id: 7,
-    title: "Network security assessment",
-    domain: "Cyber Security",
-    description:
-      "Explore basic network security concepts and identify common vulnerabilities in a safe learning environment.",
-    deadline: "December 12, 2026",
-    status: "Pending",
-    steps: defaultSteps,
+      "Share your achievements, discuss challenges, and inspire other members of the community.",
   },
 ];
 
-const filters = ["All", "Pending", "Submitted", "Approved"] as const;
+const ACTIVITIES: Activity[] = [
+  {
+    title: "Peer Learning",
+    type: "Learning",
+    date: "Weekly",
+    description:
+      "Work together with other members, discuss technical concepts, and learn from each other's experiences.",
+  },
+  {
+    title: "Project Collaboration",
+    type: "Projects",
+    date: "Ongoing",
+    description: "Collaborate on practical projects and develop solutions to real-world problems.",
+  },
+  {
+    title: "Knowledge Sharing",
+    type: "Resources",
+    date: "Ongoing",
+    description:
+      "Share useful tutorials, learning materials, development tools, and technical resources.",
+  },
+];
 
-export default function WorkPage() {
+const DISCUSSIONS: Discussion[] = [
+  {
+    title: "How do you stay consistent while learning programming?",
+    category: "Learning",
+    description:
+      "Share your learning routines, experiences, and strategies for maintaining consistency.",
+  },
+  {
+    title: "Let's collaborate on a new project",
+    category: "Projects",
+    description:
+      "Find teammates, exchange project ideas, and work together to build something useful.",
+  },
+  {
+    title: "Useful resources for beginners",
+    category: "Resources",
+    description:
+      "Discover and share helpful websites, documentation, tutorials, and learning materials.",
+  },
+];
+
+const TRACK_FILTERS = ["Code Crafters", "Data Science", "Cyber Security"] as const;
+
+const DISCUSSION_FILTERS = ["All", "Learning", "Projects", "Resources"] as const;
+
+type DiscussionFilter = (typeof DISCUSSION_FILTERS)[number];
+
+export default function PeoplePage() {
   const { name, role, isAuthenticated, signOut } = useAuth();
-  const [domain, setDomain] = useState<string>("Code Crafters");
-  const [tasks, setTasks] = useState<Task[]>(initialTasks);
-  const [filter, setFilter] = useState<(typeof filters)[number]>("All");
-  const [expandedTask, setExpandedTask] = useState<number | null>(null);
-  const [doneSteps, setDoneSteps] = useState<Record<string, boolean>>({});
-  const [loaded, setLoaded] = useState(false);
 
-  useEffect(() => {
-    let resolvedDomain = "Code Crafters";
-    try {
-      const savedDomain = window.localStorage.getItem(STORAGE_KEY);
-      if (
-        savedDomain &&
-        ["Code Crafters", "Data Science", "Cyber Security"].includes(savedDomain)
-      ) {
-        resolvedDomain = savedDomain;
-      }
-    } catch {
-      // Storage unavailable
-    }
-    setDomain(resolvedDomain);
+  const [trackFilter, setTrackFilter] = useState<(typeof TRACK_FILTERS)[number]>("Code Crafters");
 
-    let resolvedTasks = initialTasks;
-    try {
-      const savedTasks = window.localStorage.getItem(TASKS_STORAGE_KEY);
-      if (savedTasks) {
-        const parsed = JSON.parse(savedTasks);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          resolvedTasks = parsed;
-          setTasks(parsed);
-        }
-      }
-    } catch {
-      window.localStorage.removeItem(TASKS_STORAGE_KEY);
+  const [roleFilter, setRoleFilter] = useState<"Mentor" | "Peer">("Mentor");
+
+  const [connectedIds, setConnectedIds] = useState<Record<string, boolean>>({});
+
+  const [activeTab, setActiveTab] = useState<DiscussionFilter>("All");
+
+  const filteredPeople = useMemo(() => {
+    return PEOPLE.filter((person) => person.track === trackFilter && person.role === roleFilter);
+  }, [trackFilter, roleFilter]);
+
+  const filteredDiscussions = useMemo(() => {
+    if (activeTab === "All") {
+      return DISCUSSIONS;
     }
 
-    try {
-      const savedSteps = window.localStorage.getItem(STEPS_STORAGE_KEY);
-      if (savedSteps) {
-        const parsedSteps = JSON.parse(savedSteps);
-        if (parsedSteps && typeof parsedSteps === "object") {
-          setDoneSteps(parsedSteps);
-        }
-      }
-    } catch {
-      window.localStorage.removeItem(STEPS_STORAGE_KEY);
-    }
+    return DISCUSSIONS.filter((discussion) => discussion.category === activeTab);
+  }, [activeTab]);
 
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("focus") === "next") {
-      const target =
-        resolvedTasks.find((t) => t.domain === resolvedDomain && t.status === "Pending") ??
-        resolvedTasks.find((t) => t.status === "Pending");
-      if (target) {
-        setExpandedTask(target.id);
-      }
-    }
-
-    setLoaded(true);
-  }, []);
-
-  const domainTasks = useMemo(
-    () => tasks.filter((task) => task.domain === domain),
-    [tasks, domain],
-  );
-
-  const filteredTasks = useMemo(
-    () => domainTasks.filter((task) => filter === "All" || task.status === filter),
-    [domainTasks, filter],
-  );
-
-  const counts = {
-    All: domainTasks.length,
-    Pending: domainTasks.filter((task) => task.status === "Pending").length,
-    Submitted: domainTasks.filter((task) => task.status === "Submitted").length,
-    Approved: domainTasks.filter((task) => task.status === "Approved").length,
-  };
-
-  function toggleStep(taskId: number, stepId: string) {
-    const key = `${taskId}:${stepId}`;
-    const next = { ...doneSteps, [key]: !doneSteps[key] };
-    setDoneSteps(next);
-    window.localStorage.setItem(STEPS_STORAGE_KEY, JSON.stringify(next));
+  function toggleConnect(id: string) {
+    setConnectedIds((previous) => ({
+      ...previous,
+      [id]: !previous[id],
+    }));
   }
-
-  function updateTaskStatus(id: number, status: TaskStatus) {
-    const updated = tasks.map((task) => (task.id === id ? { ...task, status } : task));
-
-    setTasks(updated);
-    window.localStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(updated));
-  }
-
-  const statusVariant = (status: TaskStatus) => {
-    if (status === "Approved") return "ok";
-    if (status === "Submitted") return "wait";
-    return "attn";
-  };
-
-  if (!loaded) return null;
 
   return (
     <AppShell
       name={name}
       role={role}
-      domain={domain}
-      pathname="/work"
+      pathname="/people"
       isAuthenticated={isAuthenticated}
       onSignOut={signOut}
     >
-      <div className="space-y-6">
+      <div className="space-y-7">
         <PageHeader
-          eyebrow={domain}
-          title="Tasks & assignments"
-          description="Work through each task step by step, submit your work, and track mentor feedback."
+          title="Community"
+          description="Connect, collaborate, share knowledge, and grow together with the PCIC learning community."
         />
 
-        <section className="space-y-4">
-          <div className="space-y-3 border-b border-border pb-4">
-            <div>
-              <h2 className="font-heading text-lg font-semibold leading-tight">Your assignments</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Open any task to work through its checklist steps and submit when ready.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {filters.map((item) => (
+        {/* Mentors and Peers */}
+        <section className="space-y-5">
+          <div className="flex flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {TRACK_FILTERS.map((track) => (
                 <button
-                  key={item}
+                  key={track}
                   type="button"
-                  onClick={() => setFilter(item)}
-                  className={`inline-flex h-8 items-center whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold leading-none transition ${
-                    filter === item
+                  onClick={() => setTrackFilter(track)}
+                  className={`inline-flex h-8 items-center whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold transition ${
+                    trackFilter === track
                       ? "border-primary bg-primary text-primary-foreground"
                       : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
                   }`}
                 >
-                  {item} ({counts[item]})
+                  {track}
                 </button>
               ))}
             </div>
+
+            <div className="flex items-center gap-1.5">
+              {(["Mentor", "Peer"] as const).map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setRoleFilter(item)}
+                  className={`inline-flex h-8 items-center whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition ${
+                    roleFilter === item
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  }`}
+                >
+                  {item}s
+                </button>
+              ))}
+            </div>
+
+            <Badge variant="info">Demo rankings</Badge>
           </div>
 
-          <div className="space-y-3">
-            {filteredTasks.map((task) => {
-              const steps = task.steps?.length ? task.steps : defaultSteps;
-              const completedCount = steps.filter((s) => !!doneSteps[`${task.id}:${s.id}`]).length;
-              const isOpen = expandedTask === task.id;
+          {filteredPeople.length > 0 ? (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {filteredPeople.map((person) => {
+                const isConnected = !!connectedIds[person.id];
 
-              return (
-                <Card
-                  key={task.id}
-                  className={isOpen ? "border-primary/60 shadow-xs" : "hover:border-foreground/20"}
-                >
-                  <CardContent className="p-5">
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant={statusVariant(task.status)}>{task.status}</Badge>
-                          <span className="text-xs text-muted-foreground">
-                            {completedCount}/{steps.length} steps done
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            · Due {task.deadline}
-                          </span>
-                        </div>
+                return (
+                  <Card
+                    key={person.id}
+                    className="flex h-full flex-col border-border/80 hover:border-foreground/25"
+                  >
+                    <CardContent className="flex flex-1 flex-col p-5">
+                      <div className="flex items-center justify-between gap-2">
+                        <Badge variant={person.role === "Mentor" ? "attn" : "wait"}>
+                          {person.role}
+                        </Badge>
 
-                        <h3 className="mt-2.5 font-heading text-base font-semibold">
-                          {task.title}
-                        </h3>
-
-                        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                          {task.description}
-                        </p>
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          {person.track}
+                        </span>
                       </div>
 
-                      <Button
-                        size="sm"
-                        className="shrink-0"
-                        variant={isOpen ? "default" : "alt"}
-                        onClick={() => setExpandedTask(isOpen ? null : task.id)}
-                      >
-                        {isOpen ? "Hide workspace" : "Open workspace"}
-                      </Button>
-                    </div>
+                      <h2 className="mt-3 font-heading text-base font-semibold leading-snug">
+                        {person.name}
+                      </h2>
 
-                    {isOpen && (
-                      <div className="mt-5 space-y-4 border-t border-border pt-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-sm font-semibold">Current task steps</p>
-                          <span className="text-xs text-muted-foreground">
-                            {completedCount} of {steps.length} completed
-                          </span>
-                        </div>
+                      <p className="mt-0.5 text-xs font-medium text-primary">{person.focus}</p>
 
-                        <div className="grid gap-2">
-                          {steps.map((step, index) => {
-                            const isDone = !!doneSteps[`${task.id}:${step.id}`];
-                            return (
-                              <button
-                                key={step.id}
-                                type="button"
-                                onClick={() => toggleStep(task.id, step.id)}
-                                className={`flex w-full items-start gap-3 rounded-[10px] border p-3 text-left transition ${
-                                  isDone
-                                    ? "border-primary/40 bg-primary/5"
-                                    : "border-border hover:bg-muted/60"
-                                }`}
-                              >
-                                <span
-                                  className={`mt-0.5 grid size-5 flex-none place-items-center rounded border text-xs font-semibold ${
-                                    isDone
-                                      ? "border-primary bg-primary text-primary-foreground"
-                                      : "border-muted-foreground/50 text-muted-foreground"
-                                  }`}
-                                >
-                                  {isDone ? "✓" : index + 1}
-                                </span>
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span
-                                      className={`text-sm font-semibold ${
-                                        isDone ? "line-through text-muted-foreground" : ""
-                                      }`}
-                                    >
-                                      {step.title}
-                                    </span>
-                                    <span className="shrink-0 text-xs text-muted-foreground">
-                                      {step.estimate}
-                                    </span>
-                                  </div>
-                                  <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-                                    {step.detail}
-                                  </p>
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
+                      <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
+                        {person.bio}
+                      </p>
 
-                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                          {task.status === "Pending" && (
-                            <Button
-                              size="sm"
-                              onClick={() => updateTaskStatus(task.id, "Submitted")}
-                            >
-                              Mark task as submitted
-                            </Button>
-                          )}
+                      <div className="mt-auto pt-4">
+                        <div className="flex items-center justify-between gap-3 border-t border-border/70 pt-3">
+                          <div className="min-w-0 flex-1 text-xs">
+                            <span className="block text-[11px] text-muted-foreground">
+                              {person.role === "Mentor" ? "Office hours" : "Availability"}
+                            </span>
 
-                          {task.status === "Submitted" && (
-                            <p className="text-sm text-muted-foreground">
-                              Submitted — awaiting mentor review.
-                            </p>
-                          )}
+                            <span className="whitespace-nowrap font-medium text-foreground">
+                              {person.availability}
+                            </span>
+                          </div>
 
-                          {task.status === "Approved" && (
-                            <p className="text-sm font-medium text-primary">Approved by mentor.</p>
-                          )}
+                          <Button
+                            size="sm"
+                            variant={isConnected ? "alt" : "default"}
+                            className="h-7 shrink-0 whitespace-nowrap px-2.5 text-xs"
+                            onClick={() => toggleConnect(person.id)}
+                          >
+                            {isConnected
+                              ? person.role === "Mentor"
+                                ? "Requested"
+                                : "Connected"
+                              : person.role === "Mentor"
+                                ? "Request"
+                                : "Connect"}
+                          </Button>
                         </div>
                       </div>
-                    )}
-                  </CardContent>
-                </Card>
-              );
-            })}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-border p-10 text-center">
+              <h3 className="font-semibold">No matching members</h3>
+              <p className="mt-1.5 text-sm text-muted-foreground">
+                Try selecting another track or role.
+              </p>
+            </div>
+          )}
+        </section>
 
-            {filteredTasks.length === 0 && (
-              <div className="rounded-xl border border-dashed border-border p-10 text-center">
-                <h3 className="font-semibold">No assignments in {filter}</h3>
-                <p className="mt-1.5 text-sm text-muted-foreground">
-                  Switch filter tabs above to view your other {domain} tasks.
-                </p>
-              </div>
-            )}
+        {/* Announcements */}
+        <section className="space-y-4">
+          <div>
+            <h2 className="font-heading text-lg font-semibold">Community announcements</h2>
+            <p className="text-sm text-muted-foreground">
+              Stay updated with the latest community news.
+            </p>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            {ANNOUNCEMENTS.map((item) => (
+              <Card key={item.title}>
+                <CardContent className="space-y-3 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Badge variant="info">{item.category}</Badge>
+                    <span className="text-xs text-muted-foreground">{item.date}</span>
+                  </div>
+
+                  <h3 className="font-semibold">{item.title}</h3>
+
+                  <p className="text-sm leading-6 text-muted-foreground">{item.description}</p>
+                </CardContent>
+              </Card>
+            ))}
           </div>
         </section>
 
-        <footer className="flex flex-col justify-between gap-3 rounded-xl border border-border/80 bg-card/60 px-5 py-3.5 text-sm sm:flex-row sm:items-center">
-          <p className="text-muted-foreground">
-            Active track: <strong className="font-semibold text-foreground">{domain}</strong>
-          </p>
-          <a
-            href="/tracks"
-            className="font-semibold text-primary underline-offset-4 hover:underline"
-          >
-            Change track →
-          </a>
-        </footer>
+        {/* Community Activities */}
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Community activities</h2>
+            <p className="text-sm text-muted-foreground">
+              Opportunities to participate and learn with others.
+            </p>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {ACTIVITIES.map((activity) => (
+              <Card key={activity.title}>
+                <CardContent className="flex h-full flex-col gap-3 p-5">
+                  <Badge variant="secondary">{activity.type}</Badge>
+                  <h3 className="font-semibold">{activity.title}</h3>
+
+                  <p className="flex-1 text-sm leading-6 text-muted-foreground">
+                    {activity.description}
+                  </p>
+
+                  <div className="border-t pt-3 text-xs text-muted-foreground">{activity.date}</div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
+
+        {/* Community Discussions */}
+        <section className="space-y-4">
+          <div>
+            <h2 className="font-heading text-lg font-semibold">Community discussions</h2>
+            <p className="text-sm text-muted-foreground">
+              Exchange ideas, ask questions, and learn together.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {DISCUSSION_FILTERS.map((tab) => (
+              <Button
+                key={tab}
+                size="sm"
+                variant={activeTab === tab ? "default" : "outline"}
+                onClick={() => setActiveTab(tab)}
+              >
+                {tab}
+              </Button>
+            ))}
+          </div>
+
+          <div className="space-y-3">
+            {filteredDiscussions.map((discussion) => (
+              <Card key={discussion.title}>
+                <CardContent className="flex flex-wrap items-start justify-between gap-3 p-5">
+                  <div className="max-w-2xl space-y-2">
+                    <h3 className="font-semibold">{discussion.title}</h3>
+
+                    <p className="text-sm leading-6 text-muted-foreground">
+                      {discussion.description}
+                    </p>
+                  </div>
+
+                  <Badge variant="secondary">{discussion.category}</Badge>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
       </div>
     </AppShell>
   );

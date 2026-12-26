@@ -21,6 +21,7 @@ const mentorNav: NavItem[] = [
   { href: "/reviews", label: "Reviews", icon: "review" },
   { href: "/mentees", label: "Mentees", icon: "people" },
   { href: "/studio", label: "Studio", icon: "studio" },
+  { href: "/mentor/tracks", label: "My tracks", icon: "tracks" },
   { href: "/tracks", label: "Tracks", icon: "tracks" },
 ];
 

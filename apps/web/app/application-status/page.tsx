@@ -50,6 +50,12 @@ export default function ApplicationStatusPage() {
           return;
         }
 
+        // Approved members skip this page entirely and go straight to the app.
+        if ((result as ApplicationStatus).status === "approved") {
+          router.replace("/");
+          return;
+        }
+
         setApplication(result as ApplicationStatus);
       } catch {
         setError("Could not connect to the server. Please try again.");
@@ -121,15 +127,6 @@ export default function ApplicationStatusPage() {
           </div>
         )}
       </div>
-
-      {application.status === "approved" && (
-        <Link
-          href="/"
-          className="mt-5 inline-block rounded-md bg-blue-600 px-4 py-2 font-medium text-white"
-        >
-          Go to dashboard
-        </Link>
-      )}
 
       <button
         type="button"

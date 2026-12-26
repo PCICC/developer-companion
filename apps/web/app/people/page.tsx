@@ -14,6 +14,26 @@ interface Person {
   bio: string;
 }
 
+interface Announcement {
+  title: string;
+  category: string;
+  date: string;
+  description: string;
+}
+
+interface Activity {
+  title: string;
+  type: string;
+  date: string;
+  description: string;
+}
+
+interface Discussion {
+  title: string;
+  category: "Learning" | "Projects" | "Resources";
+  description: string;
+}
+
 const PEOPLE: Person[] = [
   {
     id: "p1",
@@ -21,7 +41,7 @@ const PEOPLE: Person[] = [
     role: "Mentor",
     track: "Code Crafters",
     focus: "Full-Stack Web & System Design",
-    availability: "Thu · 4:00 PM",
+    availability: "Thu - 4:00 PM",
     bio: "Helps members structure frontend architecture, debug APIs, and review milestone submissions.",
   },
   {
@@ -30,7 +50,7 @@ const PEOPLE: Person[] = [
     role: "Mentor",
     track: "Data Science",
     focus: "Applied ML & Data Storytelling",
-    availability: "Wed · 5:00 PM",
+    availability: "Wed - 5:00 PM",
     bio: "Guides learners on exploratory analysis, feature engineering, and clear visual reporting.",
   },
   {
@@ -39,7 +59,7 @@ const PEOPLE: Person[] = [
     role: "Mentor",
     track: "Cyber Security",
     focus: "Network Defense & AppSec",
-    availability: "Fri · 3:30 PM",
+    availability: "Fri - 3:30 PM",
     bio: "Supports members with threat modeling, Linux security fundamentals, and safe lab setups.",
   },
   {
@@ -57,7 +77,7 @@ const PEOPLE: Person[] = [
     role: "Peer",
     track: "Data Science",
     focus: "Python & Statistical Analysis",
-    availability: "Study group · Sat",
+    availability: "Study group - Sat",
     bio: "Working through dataset cleaning and visualization exercises with fellow Data Science members.",
   },
   {
@@ -71,41 +91,102 @@ const PEOPLE: Person[] = [
   },
 ];
 
-const SESSIONS = [
+const ANNOUNCEMENTS: Announcement[] = [
   {
-    tag: "Live session",
-    schedule: "Saturday · 2:00 PM",
-    title: "Peer Learning & Code Review",
+    title: "Welcome to the PCIC Community",
+    category: "Community",
+    date: "December 2026",
     description:
-      "Bring a task you are currently working through, pair up with peers in your track, and unblock issues together.",
+      "Connect with fellow developers, exchange ideas, and support each other throughout your learning journey.",
   },
   {
-    tag: "Showcase",
-    schedule: "Bi-weekly · Friday",
-    title: "Member Project Showcase",
+    title: "Share Your Learning Progress",
+    category: "Announcement",
+    date: "December 2026",
     description:
-      "Demo completed track builds, explain design decisions, and get practical feedback from mentors.",
+      "Share your achievements, discuss challenges, and inspire other members of the community.",
+  },
+];
+
+const ACTIVITIES: Activity[] = [
+  {
+    title: "Peer Learning",
+    type: "Learning",
+    date: "Weekly",
+    description:
+      "Work together with other members, discuss technical concepts, and learn from each other's experiences.",
+  },
+  {
+    title: "Project Collaboration",
+    type: "Projects",
+    date: "Ongoing",
+    description: "Collaborate on practical projects and develop solutions to real-world problems.",
+  },
+  {
+    title: "Knowledge Sharing",
+    type: "Resources",
+    date: "Ongoing",
+    description:
+      "Share useful tutorials, learning materials, development tools, and technical resources.",
+  },
+];
+
+const DISCUSSIONS: Discussion[] = [
+  {
+    title: "How do you stay consistent while learning programming?",
+    category: "Learning",
+    description:
+      "Share your learning routines, experiences, and strategies for maintaining consistency.",
+  },
+  {
+    title: "Let's collaborate on a new project",
+    category: "Projects",
+    description:
+      "Find teammates, exchange project ideas, and work together to build something useful.",
+  },
+  {
+    title: "Useful resources for beginners",
+    category: "Resources",
+    description:
+      "Discover and share helpful websites, documentation, tutorials, and learning materials.",
   },
 ];
 
 const TRACK_FILTERS = ["Code Crafters", "Data Science", "Cyber Security"] as const;
 
+const DISCUSSION_FILTERS = ["All", "Learning", "Projects", "Resources"] as const;
+
+type DiscussionFilter = (typeof DISCUSSION_FILTERS)[number];
+
 export default function PeoplePage() {
   const { name, role, isAuthenticated, signOut } = useAuth();
+
   const [trackFilter, setTrackFilter] = useState<(typeof TRACK_FILTERS)[number]>("Code Crafters");
+
   const [roleFilter, setRoleFilter] = useState<"Mentor" | "Peer">("Mentor");
+
   const [connectedIds, setConnectedIds] = useState<Record<string, boolean>>({});
 
-  const filteredPeople = useMemo(() => {
-    return PEOPLE.filter((person) => {
-      const matchesTrack = person.track === trackFilter;
-      const matchesRole = person.role === roleFilter;
-      return matchesTrack && matchesRole;
-    });
-  }, [trackFilter, roleFilter]);
+  const [activeTab, setActiveTab] = useState<DiscussionFilter>("All");
+
+  const filteredPeople = useMemo(
+    () => PEOPLE.filter((person) => person.track === trackFilter && person.role === roleFilter),
+    [trackFilter, roleFilter],
+  );
+
+  const filteredDiscussions = useMemo(
+    () =>
+      activeTab === "All"
+        ? DISCUSSIONS
+        : DISCUSSIONS.filter((discussion) => discussion.category === activeTab),
+    [activeTab],
+  );
 
   function toggleConnect(id: string) {
-    setConnectedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+    setConnectedIds((previous) => ({
+      ...previous,
+      [id]: !previous[id],
+    }));
   }
 
   return (
@@ -116,142 +197,214 @@ export default function PeoplePage() {
       isAuthenticated={isAuthenticated}
       onSignOut={signOut}
     >
-      <div className="space-y-7">
+      <div className="space-y-8">
         <PageHeader
-          eyebrow="Club Network"
-          title="Mentors & peers"
-          description="Find track mentors for guidance, connect with fellow builders, and join upcoming club sessions."
+          title="People & Community"
+          description="Connect with mentors, meet fellow learners, and grow together as a developer."
         />
-
-        <section className="space-y-5">
-          <div className="flex flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {TRACK_FILTERS.map((track) => (
-                <button
-                  key={track}
-                  type="button"
-                  onClick={() => setTrackFilter(track)}
-                  className={`inline-flex h-8 items-center whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold transition ${
-                    trackFilter === track
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  }`}
-                >
-                  {track}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {(["Mentor", "Peer"] as const).map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => setRoleFilter(item)}
-                  className={`inline-flex h-8 items-center whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition ${
-                    roleFilter === item
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  }`}
-                >
-                  {`${item}s`}
-                </button>
-              ))}
-            </div>
+        {/* Announcements */}
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Community announcements</h2>
+            <p className="text-sm text-muted-foreground">
+              Stay updated with important community news.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {filteredPeople.map((person) => {
-              const isConnected = !!connectedIds[person.id];
+          <div className="grid gap-4 md:grid-cols-2">
+            {ANNOUNCEMENTS.map((item) => (
+              <Card key={item.title}>
+                <CardContent className="space-y-3 p-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <Badge>{item.category}</Badge>
+                    <span className="text-xs text-muted-foreground">{item.date}</span>
+                  </div>
 
-              return (
-                <Card
-                  key={person.id}
-                  className="flex h-full flex-col border-border/80 hover:border-foreground/25"
-                >
-                  <CardContent className="flex flex-1 flex-col p-5">
-                    <div className="flex items-center justify-between gap-2">
-                      <Badge variant={person.role === "Mentor" ? "attn" : "wait"}>
+                  <h3 className="font-semibold">{item.title}</h3>
+
+                  <p className="text-sm leading-6 text-muted-foreground">{item.description}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
+
+        {/* Community Activities */}
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Community activities</h2>
+            <p className="text-sm text-muted-foreground">
+              Discover ways to participate and collaborate.
+            </p>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-3">
+            {ACTIVITIES.map((activity) => (
+              <Card key={activity.title}>
+                <CardContent className="space-y-3 p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge>{activity.type}</Badge>
+                    <span className="text-xs text-muted-foreground">{activity.date}</span>
+                  </div>
+
+                  <h3 className="font-semibold">{activity.title}</h3>
+
+                  <p className="text-sm leading-6 text-muted-foreground">{activity.description}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
+
+        {/* Upcoming Sessions */}
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Upcoming club sessions</h2>
+            <p className="text-sm text-muted-foreground">
+              Connect with people working in your learning track.
+            </p>
+          </div>
+
+          <Card>
+            <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="font-semibold">Weekly community meetup</h3>
+                <p className="text-sm text-muted-foreground">
+                  Share progress, discuss challenges, and learn together.
+                </p>
+              </div>
+              <Badge variant="secondary">Weekly</Badge>
+            </CardContent>
+          </Card>
+        </section>
+
+        {/* People Directory */}
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Find your people</h2>
+            <p className="text-sm text-muted-foreground">
+              Discover mentors and peers from different learning tracks.
+            </p>
+          </div>
+
+          {/* Track filters */}
+          <div className="flex flex-wrap gap-2">
+            {TRACK_FILTERS.map((track) => (
+              <Button
+                key={track}
+                variant={trackFilter === track ? "default" : "outline"}
+                size="sm"
+                onClick={() => setTrackFilter(track)}
+              >
+                {track}
+              </Button>
+            ))}
+          </div>
+
+          {/* Role filters */}
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant={roleFilter === "Mentor" ? "default" : "outline"}
+              onClick={() => setRoleFilter("Mentor")}
+            >
+              Mentors
+            </Button>
+
+            <Button
+              size="sm"
+              variant={roleFilter === "Peer" ? "default" : "outline"}
+              onClick={() => setRoleFilter("Peer")}
+            >
+              Peers
+            </Button>
+          </div>
+
+          {/* People cards */}
+          {filteredPeople.length === 0 ? (
+            <Card>
+              <CardContent className="p-8 text-center">
+                <p className="font-medium">No members found</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Try selecting another track or member type.
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {filteredPeople.map((person) => (
+                <Card key={person.id}>
+                  <CardContent className="space-y-4 p-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="font-semibold">{person.name}</h3>
+                        <p className="text-sm text-muted-foreground">{person.focus}</p>
+                      </div>
+
+                      <Badge variant={person.role === "Mentor" ? "default" : "secondary"}>
                         {person.role}
                       </Badge>
-                      <span className="font-mono text-[11px] text-muted-foreground">
-                        {person.track}
-                      </span>
                     </div>
 
-                    <h2 className="mt-3 font-heading text-base font-semibold leading-snug">
-                      {person.name}
-                    </h2>
-                    <p className="mt-0.5 text-xs font-medium text-primary">{person.focus}</p>
+                    <p className="text-sm leading-6 text-muted-foreground">{person.bio}</p>
 
-                    <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
-                      {person.bio}
-                    </p>
-
-                    <div className="mt-auto pt-4">
-                      <div className="flex items-center justify-between gap-3 border-t border-border/70 pt-3">
-                        <div className="min-w-0 flex-1 text-xs">
-                          <span className="block text-[11px] text-muted-foreground">
-                            {person.role === "Mentor" ? "Office hours" : "Availability"}
-                          </span>
-                          <span className="whitespace-nowrap font-medium text-foreground">
-                            {person.availability}
-                          </span>
-                        </div>
-
-                        <Button
-                          size="sm"
-                          variant={isConnected ? "alt" : "default"}
-                          className="h-7 shrink-0 whitespace-nowrap px-2.5 text-xs"
-                          onClick={() => toggleConnect(person.id)}
-                        >
-                          {isConnected
-                            ? person.role === "Mentor"
-                              ? "Requested"
-                              : "Connected"
-                            : person.role === "Mentor"
-                              ? "Request"
-                              : "Connect"}
-                        </Button>
-                      </div>
+                    <div className="space-y-1 text-sm">
+                      <p>
+                        <span className="font-medium">Track:</span> {person.track}
+                      </p>
+                      <p>
+                        <span className="font-medium">Availability:</span> {person.availability}
+                      </p>
                     </div>
+
+                    <Button
+                      className="w-full"
+                      size="sm"
+                      variant={connectedIds[person.id] ? "outline" : "default"}
+                      onClick={() => toggleConnect(person.id)}
+                    >
+                      {connectedIds[person.id] ? "Connected" : "Connect"}
+                    </Button>
                   </CardContent>
                 </Card>
-              );
-            })}
-          </div>
-
-          {filteredPeople.length === 0 && (
-            <div className="rounded-xl border border-dashed border-border p-10 text-center">
-              <h3 className="font-semibold">No matching members</h3>
-              <p className="mt-1.5 text-sm text-muted-foreground">
-                Try switching the track or role filter above.
-              </p>
+              ))}
             </div>
           )}
         </section>
 
-        <section className="space-y-3">
+        {/* Discussions */}
+        <section className="space-y-4">
           <div>
-            <h2 className="font-heading text-lg font-semibold">Upcoming club sessions</h2>
+            <h2 className="text-lg font-semibold">Community discussions</h2>
             <p className="text-sm text-muted-foreground">
-              Recurring touchpoints to demo builds and collaborate with peers.
+              Exchange ideas, ask questions, and learn from the community.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {SESSIONS.map((session) => (
-              <Card key={session.title} className="border-border/80">
-                <CardContent className="space-y-2.5 p-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge variant="ok">{session.tag}</Badge>
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {session.schedule}
-                    </span>
+          <div className="flex flex-wrap gap-2">
+            {DISCUSSION_FILTERS.map((filter) => (
+              <Button
+                key={filter}
+                size="sm"
+                variant={activeTab === filter ? "default" : "outline"}
+                onClick={() => setActiveTab(filter)}
+              >
+                {filter}
+              </Button>
+            ))}
+          </div>
+
+          <div className="space-y-3">
+            {filteredDiscussions.map((discussion) => (
+              <Card key={discussion.title}>
+                <CardContent className="space-y-2 p-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="font-semibold">{discussion.title}</h3>
+                    <Badge variant="secondary">{discussion.category}</Badge>
                   </div>
-                  <h3 className="font-heading text-base font-semibold">{session.title}</h3>
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {session.description}
+
+                  <p className="text-sm leading-6 text-muted-foreground">
+                    {discussion.description}
                   </p>
                 </CardContent>
               </Card>
