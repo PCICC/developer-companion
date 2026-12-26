@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Card } from "@pcic/ui";
 
 interface PeakCraftWelcomeProps {
@@ -8,175 +8,212 @@ interface PeakCraftWelcomeProps {
   onSkipToForm?: () => void;
 }
 
-const PILLARS = [
+const INTRO_BEATS = [
   {
-    id: "peak",
-    label: "Peak",
-    altitude: 78,
-    summary: "Aim for the apex—knowing there is always another ridge beyond it.",
+    id: "ridge",
+    eyebrow: "Peak Craft Informatics Club",
+    headline: "Aim for the peak",
+    copy: "Every great engineer starts at base camp. There is no real ceiling—only the next ridge beyond it.",
+    altitude: 28,
   },
   {
     id: "craft",
-    label: "Craft",
-    altitude: 92,
-    summary: "Skill, ingenuity, and quiet strength turned into real software.",
+    eyebrow: "Turn skill into software",
+    headline: "Master the craft",
+    copy: "Build real projects, learn with your squad, and turn quiet consistency into shipping code.",
+    altitude: 64,
+  },
+  {
+    id: "climb",
+    eyebrow: "Your ascent starts now",
+    headline: "Climb together",
+    copy: "Set up your Peak Craft profile in under a minute so your team knows how to build with you.",
+    altitude: 96,
   },
 ] as const;
 
+const BEAT_DURATION_MS = 3200;
+
 export function PeakCraftWelcome({ onStart, onSkipToForm }: PeakCraftWelcomeProps) {
-  const [altitude, setAltitude] = useState(62);
-  const [horizonsUnlocked, setHorizonsUnlocked] = useState(0);
-  const [activePillar, setActivePillar] = useState<(typeof PILLARS)[number]["id"]>("peak");
+  const [beatIndex, setBeatIndex] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(true);
 
-  const climberY = useMemo(() => {
-    const clamped = Math.min(Math.max(altitude, 0), 100);
-    return 152 - (clamped / 100) * 108;
-  }, [altitude]);
+  const currentBeat = INTRO_BEATS[beatIndex] ?? INTRO_BEATS[0];
 
-  const climberX = useMemo(() => {
-    const clamped = Math.min(Math.max(altitude, 0), 100);
-    return 44 + (clamped / 100) * 156;
-  }, [altitude]);
+  useEffect(() => {
+    if (!isPlaying) return;
+    if (beatIndex >= INTRO_BEATS.length - 1) {
+      setIsPlaying(false);
+      return;
+    }
 
-  function selectPillar(id: (typeof PILLARS)[number]["id"]) {
-    setActivePillar(id);
-    const match = PILLARS.find((p) => p.id === id);
-    if (match) setAltitude(match.altitude);
-  }
+    const timer = window.setTimeout(() => {
+      setBeatIndex((prev) => Math.min(prev + 1, INTRO_BEATS.length - 1));
+    }, BEAT_DURATION_MS);
 
-  function handleClimbBeyond() {
-    setHorizonsUnlocked((prev) => prev + 1);
-    setAltitude(100);
+    return () => window.clearTimeout(timer);
+  }, [beatIndex, isPlaying]);
+
+  const climberPosition = useMemo(() => {
+    const progress = Math.min(Math.max(currentBeat.altitude, 0), 100) / 100;
+    const x = 48 + progress * 156;
+    const y = 152 - progress * 108;
+    return { x, y };
+  }, [currentBeat.altitude]);
+
+  function handleReplay() {
+    setBeatIndex(0);
+    setIsPlaying(true);
   }
 
   return (
-    <Card className="overflow-hidden border border-border bg-card shadow-lg">
-      <div className="h-1.5 w-full rounded-t-[inherit] bg-primary" />
+    <Card className="overflow-hidden border border-[#081f4b]/20 bg-[#081f4b] text-white shadow-xl">
+      <div className="h-1.5 w-full bg-gradient-to-r from-[#22d3ee] via-[#38bdf8] to-[#facc15]" />
 
       <div className="space-y-6 p-6 sm:p-8">
         <div className="flex items-center justify-between gap-2">
-          <span className="rounded-full border border-border bg-secondary px-3 py-1 text-xs font-medium text-muted-foreground">
-            Peak Craft Informatics Club
+          <span className="rounded-full border border-[#22d3ee]/30 bg-[#22d3ee]/10 px-3 py-1 text-xs font-medium text-[#67e8f9]">
+            {currentBeat.eyebrow}
           </span>
-          <span className="text-xs font-medium text-muted-foreground">
-            Horizon +{horizonsUnlocked}
-          </span>
-        </div>
-
-        <div className="relative overflow-hidden rounded-2xl border border-border bg-background p-4">
-          <svg
-            viewBox="0 0 280 176"
-            className="h-44 w-full"
-            role="img"
-            aria-label="Interactive mountain climb illustrating Peak and Craft"
-          >
-            <polygon
-              points="140,14 238,156 42,156"
-              className="fill-primary/10 transition-transform duration-500 motion-reduce:transition-none"
-              style={{ transform: `translateY(${Math.max(-10, -horizonsUnlocked * 3)}px)` }}
-            />
-            <polygon points="56,156 102,86 154,156" className="fill-secondary" />
-            <polygon points="134,156 196,68 248,156" className="fill-secondary/90" />
-            <polygon
-              points="32,162 140,38 248,162"
-              className="fill-primary/20 stroke-primary/50"
-              strokeWidth="1.5"
-            />
-            <polyline
-              fill="none"
-              points="44,152 104,116 146,126 200,44"
-              className="stroke-primary/70"
-              strokeWidth="2"
-              strokeDasharray="4 4"
-            />
-            <circle cx="200" cy="44" r="5" className="fill-primary" />
-            <circle cx="200" cy="44" r="10" className="fill-primary/20 motion-safe:animate-ping" />
-            <g
-              className="transition-all duration-300 ease-out motion-reduce:transition-none"
-              transform={`translate(${climberX}, ${climberY})`}
-            >
-              <circle r="7" className="fill-primary stroke-card" strokeWidth="2.5" />
-              <circle cy="-1.5" r="2.2" className="fill-primary-foreground" />
-            </g>
-          </svg>
-
-          <div className="mt-3 flex flex-col gap-2 border-t border-border pt-3">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <label htmlFor="climb-slider" className="font-medium text-foreground">
-                Drag to test the ascent
-              </label>
-              <span>{altitude}% to current ridge</span>
-            </div>
-            <input
-              id="climb-slider"
-              type="range"
-              min={0}
-              max={100}
-              value={altitude}
-              onChange={(e) => setAltitude(Number(e.target.value))}
-              className="w-full accent-primary"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5">
-          {PILLARS.map((pillar) => {
-            const active = activePillar === pillar.id;
-            return (
-              <button
-                key={pillar.id}
-                type="button"
-                onClick={() => selectPillar(pillar.id)}
-                className={`rounded-xl border p-3 text-left transition ${
-                  active
-                    ? "border-primary bg-primary/10 text-foreground"
-                    : "border-border bg-background text-muted-foreground hover:bg-secondary/60"
-                }`}
-              >
-                <div className="text-sm font-semibold text-foreground">{pillar.label}</div>
-                <p className="mt-1 text-xs leading-relaxed">{pillar.summary}</p>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            Welcome to Peak Craft
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            There is no real ceiling—only the next craft to master. Let&apos;s set up your member
-            profile so your squad knows how to build with you.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
-          <button
-            type="button"
-            onClick={handleClimbBeyond}
-            className="rounded-xl border border-border bg-secondary px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-secondary/80"
-          >
-            Raise the horizon
-          </button>
-
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleReplay}
+              className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-white/80 transition hover:bg-white/10 hover:text-white"
+            >
+              Replay
+            </button>
             {onSkipToForm && (
               <button
                 type="button"
                 onClick={onSkipToForm}
-                className="rounded-xl px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
+                className="rounded-lg px-2 py-1 text-xs font-medium text-white/70 transition hover:text-white"
               >
                 Skip
               </button>
             )}
-            <button
-              type="button"
-              onClick={onStart}
-              className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90"
-            >
-              Begin onboarding
-            </button>
           </div>
+        </div>
+
+        <div className="relative overflow-hidden rounded-2xl border border-[#22d3ee]/20 bg-[#041330] p-4">
+          <svg
+            viewBox="0 0 280 176"
+            className="h-48 w-full"
+            role="img"
+            aria-label="Peak Craft mountain framing with animated climber"
+          >
+            <defs>
+              <linearGradient id="pcic-sky-glow" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="#0e3a7a" stopOpacity="0.55" />
+                <stop offset="100%" stopColor="#041330" stopOpacity="0" />
+              </linearGradient>
+              <linearGradient id="pcic-peak-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#fde047" />
+                <stop offset="100%" stopColor="#f59e0b" />
+              </linearGradient>
+              <linearGradient id="pcic-glacier-cyan" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.85" />
+                <stop offset="100%" stopColor="#081f4b" stopOpacity="0.9" />
+              </linearGradient>
+            </defs>
+
+            <rect width="280" height="176" fill="url(#pcic-sky-glow)" />
+
+            <circle cx="42" cy="30" r="1.2" fill="#67e8f9" opacity="0.7" />
+            <circle cx="242" cy="28" r="1.5" fill="#fde047" opacity="0.8" />
+            <circle cx="94" cy="22" r="1" fill="#ffffff" opacity="0.5" />
+            <circle cx="182" cy="18" r="1.2" fill="#67e8f9" opacity="0.6" />
+
+            <polygon points="10,166 78,74 148,166" fill="#0d2b63" />
+            <polygon points="132,166 206,58 272,166" fill="#0b2555" />
+
+            <polygon
+              points="28,166 144,34 256,166"
+              fill="#081f4b"
+              stroke="#22d3ee"
+              strokeOpacity="0.35"
+              strokeWidth="1.5"
+            />
+
+            <polygon points="144,34 110,104 144,90 166,118 192,92" fill="url(#pcic-glacier-cyan)" />
+
+            <polygon points="144,34 128,54 144,48 160,54" fill="url(#pcic-peak-gold)" />
+
+            <polyline
+              fill="none"
+              points="48,152 104,116 148,122 204,44"
+              stroke="#22d3ee"
+              strokeOpacity="0.75"
+              strokeWidth="2"
+              strokeDasharray="4 4"
+            />
+
+            <circle cx="204" cy="44" r="5" fill="#facc15" />
+            <circle
+              cx="204"
+              cy="44"
+              r="11"
+              fill="#facc15"
+              opacity="0.25"
+              className="motion-safe:animate-ping"
+            />
+
+            <g
+              className="transition-all duration-700 ease-out motion-reduce:transition-none"
+              transform={`translate(${climberPosition.x}, ${climberPosition.y})`}
+            >
+              <circle r="11" fill="#22d3ee" opacity="0.22" />
+              <circle cy="-3" r="3.6" fill="#fde047" />
+              <path
+                d="M -4 5 L 0 0 L 4 5"
+                fill="none"
+                stroke="#22d3ee"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
+          </svg>
+
+          <div className="mt-3 flex items-center justify-center gap-2">
+            {INTRO_BEATS.map((beat, idx) => {
+              const active = idx === beatIndex;
+              return (
+                <button
+                  key={beat.id}
+                  type="button"
+                  aria-label={`Show intro beat ${idx + 1}: ${beat.headline}`}
+                  onClick={() => {
+                    setBeatIndex(idx);
+                    setIsPlaying(false);
+                  }}
+                  className={`h-1.5 rounded-full transition-all duration-300 ${
+                    active ? "w-7 bg-[#facc15]" : "w-2 bg-white/25 hover:bg-white/40"
+                  }`}
+                />
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="min-h-[84px] space-y-2 text-center">
+          <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            {currentBeat.headline}
+          </h1>
+          <p className="mx-auto max-w-md text-sm leading-relaxed text-white/75">
+            {currentBeat.copy}
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-3 border-t border-white/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-white/60">Takes about 60 seconds · Auto-saved as you go</p>
+          <button
+            type="button"
+            onClick={onStart}
+            className="w-full rounded-xl bg-gradient-to-r from-[#22d3ee] to-[#facc15] px-6 py-3 text-sm font-bold text-[#081f4b] shadow-md transition hover:opacity-95 sm:w-auto"
+          >
+            Start the climb
+          </button>
         </div>
       </div>
     </Card>
