@@ -540,13 +540,22 @@ describe("Milestone API", () => {
     expect(response.status).toBe(403);
   });
 
-  it("rejects an incomplete or duplicate milestone order", async () => {
+  it("rejects an incomplete milestone order", async () => {
+    const response = await reorder(
+      { milestoneIds: [thirdMilestoneId, milestoneId] },
+      "mentor",
+    );
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: "invalid_milestone_order" });
+  });
+
+  it("rejects duplicate milestone IDs during validation", async () => {
     const response = await reorder(
       { milestoneIds: [thirdMilestoneId, thirdMilestoneId, milestoneId] },
       "mentor",
     );
     expect(response.status).toBe(422);
-    expect(await response.json()).toMatchObject({ code: "invalid_milestone_order" });
+    expect(await response.json()).toMatchObject({ code: "validation_error" });
   });
 
   it("allows a mentor to reorder milestones using two-phase positions", async () => {
