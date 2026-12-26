@@ -14,6 +14,14 @@ export const SaveSkillLevelSchema = z.object({
 export const SaveProfileSchema = z.object({
   displayName: z.string().trim().min(2).max(40),
   avatarId: z.enum(["user", "code", "rocket", "target", "graduate"]),
+  githubUrl: z
+    .string()
+    .trim()
+    .transform((v) => (v === "" ? null : v))
+    .nullable()
+    .refine((val) => val === null || /^https?:\/\/(www\.)?github\.com\/[a-zA-Z0-9_-]+/.test(val), {
+      message: "Must be a valid GitHub profile URL (e.g., https://github.com/username)",
+    }),
 });
 
 export type SaveDomain = z.infer<typeof SaveDomainSchema>;

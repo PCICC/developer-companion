@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ProfileUpdateSchema, type ProfileUpdate } from "@pcic/shared";
+import { ProfileUpdateSchema } from "@pcic/shared";
 import { Card } from "@pcic/ui";
 import { createClient } from "@/lib/supabase/client";
 import { PeakCraftWelcome } from "@/components/onboarding/peak-craft-welcome";
@@ -12,6 +12,7 @@ import {
   loadOnboardingDraft,
   ONBOARDING_STEPS,
   saveOnboardingDraft,
+  type OnboardingDraft,
 } from "@/lib/onboarding/draft";
 
 export default function OnboardingPage() {
@@ -20,7 +21,7 @@ export default function OnboardingPage() {
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [showWelcome, setShowWelcome] = useState(true);
   const [stepIndex, setStepIndex] = useState(0);
-  const [data, setData] = useState<ProfileUpdate>(EMPTY_PROFILE_DRAFT);
+  const [data, setData] = useState<OnboardingDraft["data"]>(EMPTY_PROFILE_DRAFT);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -62,7 +63,10 @@ export default function OnboardingPage() {
     [stepIndex],
   );
 
-  function updateField<K extends keyof ProfileUpdate>(key: K, value: ProfileUpdate[K]) {
+  function updateField<K extends keyof OnboardingDraft["data"]>(
+    key: K,
+    value: OnboardingDraft["data"][K],
+  ) {
     setFieldError(null);
     setSubmitError(null);
     setData((prev) => ({ ...prev, [key]: value }));
@@ -83,28 +87,10 @@ export default function OnboardingPage() {
         setFieldError(displayNameCheck.error.issues[0]?.message ?? "Invalid display name.");
         return false;
       }
-    }
 
-    if (currentStep.id === "handle" && data.handle !== null) {
       const handleCheck = ProfileUpdateSchema.shape.handle.safeParse(data.handle);
       if (!handleCheck.success) {
         setFieldError(handleCheck.error.issues[0]?.message ?? "Invalid handle.");
-        return false;
-      }
-    }
-
-    if (currentStep.id === "academics" && data.yearOfStudy !== null) {
-      const yearCheck = ProfileUpdateSchema.shape.yearOfStudy.safeParse(data.yearOfStudy);
-      if (!yearCheck.success) {
-        setFieldError(yearCheck.error.issues[0]?.message ?? "Year of study must be 1–10.");
-        return false;
-      }
-    }
-
-    if (currentStep.id === "bio" && data.bio !== null) {
-      const bioCheck = ProfileUpdateSchema.shape.bio.safeParse(data.bio);
-      if (!bioCheck.success) {
-        setFieldError(bioCheck.error.issues[0]?.message ?? "Bio must be 300 characters or fewer.");
         return false;
       }
     }
@@ -228,6 +214,30 @@ export default function OnboardingPage() {
                   {currentStep.title}
                 </h1>
 
+                {currentStep.id === "intro" && (
+                  <div className="space-y-4">
+                    <p className="text-sm text-muted-foreground">
+                      Welcome to Peak Craft Informatics Club. Let&apos;s get you set up.
+                    </p>
+                  </div>
+                )}
+
+                {currentStep.id === "domain" && (
+                  <div className="space-y-4">
+                    <p className="text-sm text-muted-foreground">
+                      Choose your primary learning domain.
+                    </p>
+                  </div>
+                )}
+
+                {currentStep.id === "level" && (
+                  <div className="space-y-4">
+                    <p className="text-sm text-muted-foreground">
+                      What is your current experience level?
+                    </p>
+                  </div>
+                )}
+
                 {currentStep.id === "identity" && (
                   <div className="space-y-4">
                     <p className="text-sm text-muted-foreground">
@@ -270,14 +280,6 @@ export default function OnboardingPage() {
                         className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
                       />
                     </div>
-                  </div>
-                )}
-
-                {currentStep.id === "handle" && (
-                  <div className="space-y-4">
-                    <p className="text-sm text-muted-foreground">
-                      Choose a unique handle using letters, numbers, and underscores (optional).
-                    </p>
                     <div className="space-y-1.5">
                       <label htmlFor="handle" className="block text-sm font-medium text-foreground">
                         Handle
@@ -295,58 +297,6 @@ export default function OnboardingPage() {
                         placeholder="e.g., abebe_dev"
                         className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
                       />
-                    </div>
-                  </div>
-                )}
-
-                {currentStep.id === "academics" && (
-                  <div className="space-y-4">
-                    <p className="text-sm text-muted-foreground">
-                      What year of study are you currently in? (optional)
-                    </p>
-                    <div className="grid grid-cols-5 gap-2">
-                      {[1, 2, 3, 4, 5].map((year) => {
-                        const selected = data.yearOfStudy === year;
-                        return (
-                          <button
-                            key={year}
-                            type="button"
-                            onClick={() => updateField("yearOfStudy", selected ? null : year)}
-                            className={`rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
-                              selected
-                                ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                                : "border-border bg-background text-foreground hover:bg-secondary"
-                            }`}
-                          >
-                            Y{year}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {currentStep.id === "bio" && (
-                  <div className="space-y-4">
-                    <p className="text-sm text-muted-foreground">
-                      Tell us briefly what you&apos;re learning or building (optional, max 300
-                      chars).
-                    </p>
-                    <div className="space-y-1.5">
-                      <textarea
-                        id="bio"
-                        rows={4}
-                        maxLength={300}
-                        value={data.bio ?? ""}
-                        onChange={(e) =>
-                          updateField("bio", e.target.value.trim() === "" ? null : e.target.value)
-                        }
-                        placeholder="e.g., Exploring web development, Python, and cloud fundamentals."
-                        className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-                      />
-                      <p className="text-right text-xs text-muted-foreground">
-                        {(data.bio ?? "").length}/300
-                      </p>
                     </div>
                   </div>
                 )}
@@ -370,14 +320,6 @@ export default function OnboardingPage() {
                         <dd className="font-medium text-foreground">
                           {data.handle ? `@${data.handle}` : "—"}
                         </dd>
-                      </div>
-                      <div className="flex justify-between gap-4">
-                        <dt className="text-muted-foreground">Year of study</dt>
-                        <dd className="font-medium text-foreground">{data.yearOfStudy ?? "—"}</dd>
-                      </div>
-                      <div className="border-t border-border pt-3">
-                        <dt className="mb-1 text-muted-foreground">Bio</dt>
-                        <dd className="font-medium text-foreground">{data.bio || "—"}</dd>
                       </div>
                     </dl>
                   </div>

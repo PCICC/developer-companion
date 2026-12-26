@@ -1,27 +1,34 @@
-import type { ProfileUpdate } from "@pcic/shared";
+import type { ProfileUpdate, SaveDomain, SaveSkillLevel } from "@pcic/shared";
 
-export type OnboardingStepId = "identity" | "handle" | "academics" | "bio" | "review";
+export type OnboardingStepId = "intro" | "domain" | "level" | "identity" | "review";
 
 export const ONBOARDING_STEPS: { id: OnboardingStepId; title: string }[] = [
-  { id: "identity", title: "Your name" },
-  { id: "handle", title: "Pick a handle" },
-  { id: "academics", title: "Year of study" },
-  { id: "bio", title: "Short bio" },
-  { id: "review", title: "Review & save" },
+  { id: "intro", title: "Welcome to the Ridge" },
+  { id: "domain", title: "Choose Your Domain" },
+  { id: "level", title: "Your Skill Level" },
+  { id: "identity", title: "Set Your Identity" },
+  { id: "review", title: "Final Review" },
 ];
 
 export interface OnboardingDraft {
   stepIndex: number;
-  data: ProfileUpdate;
+  data: ProfileUpdate & {
+    domainId: SaveDomain["domainId"] | null;
+    skillLevel: SaveSkillLevel["skillLevel"] | null;
+    githubUrl: string | null;
+  };
 }
 
-export const EMPTY_PROFILE_DRAFT: ProfileUpdate = {
+export const EMPTY_PROFILE_DRAFT: OnboardingDraft["data"] = {
   fullName: "",
   displayName: null,
   handle: null,
   yearOfStudy: null,
   bio: null,
   avatarUrl: null,
+  domainId: null,
+  skillLevel: null,
+  githubUrl: null,
 };
 
 const draftKey = (userId: string) => `pcic:onboarding-draft:${userId}`;
