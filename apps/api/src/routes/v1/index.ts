@@ -7,7 +7,7 @@ import { onboardingRouter } from "./onboarding";
 import { profileRouter } from "./profile";
 import { rubricsRouter } from "./rubrics";
 import { tracksRouter } from "./tracks";
-
+import { projectsRouter } from "./projects";
 /**
  * API v1 router, mounted at /api/v1 by src/index.ts.
  *
@@ -25,4 +25,5 @@ v1Router.use("/eligibility", eligibilityRouter);
 v1Router.use("/profile", profileRouter);
 v1Router.use("/onboarding", onboardingRouter);
 v1Router.use("/tracks", tracksRouter);
+v1Router.use("/projects", projectsRouter);
 v1Router.use("/projects", rubricsRouter);
