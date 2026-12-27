@@ -106,6 +106,18 @@ export default function ProjectBriefEditorPage() {
   }, [authLoading, isAuthenticated, user, milestoneId, getToken, router]);
 
   useEffect(() => {
+    if (!dirty && status !== "Saving...") return;
+
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [dirty, status]);
+
+  useEffect(() => {
     if (!loaded || !dirty) return;
 
     const currentRevision = revision.current;
@@ -117,6 +129,13 @@ export default function ProjectBriefEditorPage() {
         const token = await getToken();
 
         if (!token) throw new Error("Your session expired. Please sign in again.");
+
+        const normalizedHours =
+          brief.estimated_hours !== null &&
+          Number.isFinite(brief.estimated_hours) &&
+          brief.estimated_hours >= 1
+            ? Math.trunc(brief.estimated_hours)
+            : null;
 
         const response = await fetch(
           `${apiUrl}/api/v1/projects/milestones/${milestoneId}/project`,
@@ -130,7 +149,7 @@ export default function ProjectBriefEditorPage() {
               title: brief.title,
               problemStatement: brief.problem_statement,
               deliverables: brief.deliverables,
-              estimatedHours: brief.estimated_hours,
+              estimatedHours: normalizedHours,
             }),
           },
         );
@@ -142,6 +161,12 @@ export default function ProjectBriefEditorPage() {
         }
 
         if (revision.current === currentRevision) {
+          const saved = result.project as Partial<ProjectBrief> | undefined;
+          setBrief((current) => ({
+            ...current,
+            ...(saved ?? {}),
+            id: saved?.id ?? current.id,
+          }));
           setDirty(false);
           setStatus("All changes saved");
           setError("");
@@ -175,9 +200,14 @@ export default function ProjectBriefEditorPage() {
 
   function updateHours(value: string) {
     setHoursText(value);
-    updateBrief("estimated_hours", value.trim() === "" ? null : Number(value));
+    const trimmed = value.trim();
+    if (trimmed === "") {
+      updateBrief("estimated_hours", null);
+      return;
+    }
+    const parsed = Number(trimmed);
+    updateBrief("estimated_hours", Number.isFinite(parsed) ? parsed : null);
   }
-
   return (
     <AppShell
       name={name}
@@ -202,66 +232,76 @@ export default function ProjectBriefEditorPage() {
             {error}
           </p>
         ) : (
-          <>
-            <Card>
-              <CardContent className="space-y-5 p-4 sm:p-6">
-                <label className="grid gap-1.5 text-sm font-medium">
-                  Project title
-                  <input
-                    maxLength={120}
-                    value={brief.title}
-                    onChange={(e) => updateBrief("title", e.target.value)}
-                    placeholder="e.g. Student Management System"
-                    className="h-10 rounded-[10px] border border-border bg-background px-3 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-                  />
-                </label>
+          <Card>
+            <CardContent className="space-y-5 p-4 sm:p-6">
+              <label className="grid gap-1.5 text-sm font-medium">
+                Project title
+                <input
+                  maxLength={120}
+                  value={brief.title}
+                  onChange={(e) => updateBrief("title", e.target.value)}
+                  placeholder="e.g. Student Management System"
+                  className="h-10 rounded-[10px] border border-border bg-background px-3 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+                />
+              </label>
 
-                <label className="grid gap-1.5 text-sm font-medium">
-                  Problem statement
-                  <textarea
-                    maxLength={5000}
-                    rows={6}
-                    value={brief.problem_statement}
-                    onChange={(e) => updateBrief("problem_statement", e.target.value)}
-                    placeholder="Describe the problem this project should solve..."
-                    className="resize-y rounded-[10px] border border-border bg-background px-3 py-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-                  />
-                  <span className="text-xs font-normal text-muted-foreground">
-                    Up to 5,000 characters.
-                  </span>
-                </label>
+              <label className="grid gap-1.5 text-sm font-medium">
+                Problem statement
+                <textarea
+                  maxLength={5000}
+                  rows={6}
+                  value={brief.problem_statement}
+                  onChange={(e) => updateBrief("problem_statement", e.target.value)}
+                  placeholder="Describe the problem this project should solve..."
+                  className="resize-y rounded-[10px] border border-border bg-background px-3 py-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+                />
+                <span className="text-xs font-normal text-muted-foreground">
+                  Up to 5,000 characters.
+                </span>
+              </label>
 
-                <label className="grid gap-1.5 text-sm font-medium">
-                  Required deliverables
-                  <textarea
-                    rows={5}
-                    value={deliverablesText}
-                    onChange={(e) => updateDeliverables(e.target.value)}
-                    placeholder={"Working application\nProject documentation\nPresentation"}
-                    className="resize-y rounded-[10px] border border-border bg-background px-3 py-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-                  />
-                  <span className="text-xs font-normal text-muted-foreground">
-                    Enter one deliverable per line.
-                  </span>
-                </label>
+              <label className="grid gap-1.5 text-sm font-medium">
+                Required deliverables
+                <textarea
+                  rows={5}
+                  value={deliverablesText}
+                  onChange={(e) => updateDeliverables(e.target.value)}
+                  placeholder={"Working application\nProject documentation\nPresentation"}
+                  className="resize-y rounded-[10px] border border-border bg-background px-3 py-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+                />
+                <span className="text-xs font-normal text-muted-foreground">
+                  Enter one deliverable per line.
+                </span>
+              </label>
 
-                <label className="grid gap-1.5 text-sm font-medium sm:max-w-xs">
-                  Estimated hours
-                  <input
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={hoursText}
-                    onChange={(e) => updateHours(e.target.value)}
-                    placeholder="e.g. 20"
-                    className="h-10 rounded-[10px] border border-border bg-background px-3 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-                  />
-                </label>
+              <label className="grid gap-1.5 text-sm font-medium sm:max-w-xs">
+                Estimated hours
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={hoursText}
+                  onChange={(e) => updateHours(e.target.value)}
+                  placeholder="e.g. 20"
+                  className="h-10 rounded-[10px] border border-border bg-background px-3 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+                />
+              </label>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-                  <p role="status" className="text-sm text-muted-foreground">
-                    {status}
-                  </p>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                <p role="status" className="text-sm text-muted-foreground">
+                  {status}
+                </p>
+                <div className="flex flex-wrap items-center gap-4">
+                  {brief.id ? (
+                    <Link
+                      href={`/mentor/projects/${brief.id}/rubric`}
+                      className="text-sm font-medium text-primary underline underline-offset-4"
+                    >
+                      Edit rubric
+                    </Link>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Save brief to edit rubric</span>
+                  )}
                   <Link
                     href={`/projects/${milestoneId}`}
                     className="text-sm font-medium text-primary underline underline-offset-4"
@@ -269,15 +309,15 @@ export default function ProjectBriefEditorPage() {
                     Preview as member
                   </Link>
                 </div>
+              </div>
 
-                {error && (
-                  <p role="alert" className="text-sm text-destructive">
-                    {error}
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          </>
+              {error && (
+                <p role="alert" className="text-sm text-destructive">
+                  {error}
+                </p>
+              )}
+            </CardContent>
+          </Card>
         )}
       </div>
     </AppShell>
