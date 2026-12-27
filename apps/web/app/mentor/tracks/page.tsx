@@ -1,5 +1,5 @@
 "use client";
-
+import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell, Badge, Button, Card, CardContent, PageHeader } from "@pcic/ui";
@@ -19,12 +19,20 @@ interface Domain {
   id: string;
   name: string;
 }
+interface Milestone {
+  id: string;
+  track_id: string;
+  position: number;
+  title: string;
+  estimated_hours: number | null;
+}
 
 export default function MentorTracksPage() {
   const router = useRouter();
   const { user, name, loading: authLoading, isAuthenticated, signOut } = useAuth();
   const [domains, setDomains] = useState<Domain[]>([]);
   const [tracks, setTracks] = useState<Track[]>([]);
+  const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [pageLoading, setPageLoading] = useState(true);
   const [tracksLoading, setTracksLoading] = useState(false);
   const [accessDenied, setAccessDenied] = useState(false);
@@ -116,11 +124,35 @@ export default function MentorTracksPage() {
         .order("created_at", { ascending: false });
 
       if (cancelled) return;
+
       if (tracksError) {
         setError("Could not load your tracks.");
       } else {
-        setTracks((trackRows ?? []) as Track[]);
+        const loadedTracks = (trackRows ?? []) as Track[];
+        setTracks(loadedTracks);
+
+        if (loadedTracks.length > 0) {
+          const { data: milestoneRows, error: milestoneError } = await supabase
+            .from("milestones")
+            .select("id,track_id,position,title,estimated_hours")
+            .in(
+              "track_id",
+              loadedTracks.map((track) => track.id),
+            )
+            .order("position", { ascending: true });
+
+          if (cancelled) return;
+
+          if (milestoneError) {
+            setError("Could not load milestones.");
+          } else {
+            setMilestones((milestoneRows ?? []) as Milestone[]);
+          }
+        } else {
+          setMilestones([]);
+        }
       }
+
       setPageLoading(false);
     }
 
@@ -311,6 +343,39 @@ export default function MentorTracksPage() {
                           <p className="mt-2 text-xs capitalize text-muted-foreground">
                             {track.difficulty}
                           </p>
+                          <div className="mt-4 space-y-2">
+                            <h4 className="text-sm font-semibold">Milestones</h4>
+
+                            {milestones.filter((milestone) => milestone.track_id === track.id)
+                              .length === 0 ? (
+                              <p className="text-sm text-muted-foreground">
+                                No milestones available yet.
+                              </p>
+                            ) : (
+                              milestones
+                                .filter((milestone) => milestone.track_id === track.id)
+                                .map((milestone) => (
+                                  <div
+                                    key={milestone.id}
+                                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"
+                                  >
+                                    <div>
+                                      <p className="text-sm font-medium">{milestone.title}</p>
+                                      <p className="text-xs text-muted-foreground">
+                                        {milestone.estimated_hours ?? "Not set"} estimated hours
+                                      </p>
+                                    </div>
+
+                                    <Link
+                                      href={`/mentor/milestones/${milestone.id}/project`}
+                                      className="text-sm font-medium text-primary underline"
+                                    >
+                                      Manage project brief
+                                    </Link>
+                                  </div>
+                                ))
+                            )}
+                          </div>
                         </div>
                         <Badge
                           variant={
