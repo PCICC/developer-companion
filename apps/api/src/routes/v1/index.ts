@@ -5,6 +5,7 @@ import { eligibilityRouter } from "./eligibility";
 import { healthRouter } from "./health";
 import { onboardingRouter } from "./onboarding";
 import { profileRouter } from "./profile";
+import { rubricsRouter } from "./rubrics";
 import { tracksRouter } from "./tracks";
 
 /**
@@ -24,3 +25,4 @@ v1Router.use("/eligibility", eligibilityRouter);
 v1Router.use("/profile", profileRouter);
 v1Router.use("/onboarding", onboardingRouter);
 v1Router.use("/tracks", tracksRouter);
+v1Router.use("/projects", rubricsRouter);

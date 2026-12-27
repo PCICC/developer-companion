@@ -6,3 +6,4 @@ export * from "./schemas/auth";
 export * from "./schemas/profile";
 export * from "./schemas/onboarding";
 export * from "./schemas/milestones";
+export * from "./schemas/rubric";
