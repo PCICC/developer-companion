@@ -567,42 +567,44 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                           className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
                         />
                       </div>
-                      <div className="space-y-1">
-                        <label
-                          htmlFor="displayName"
-                          className="block text-sm font-medium text-foreground"
-                        >
-                          Display name (optional)
-                        </label>
-                        <input
-                          id="displayName"
-                          type="text"
-                          value={data.displayName ?? ""}
-                          onChange={(e) =>
-                            updateField(
-                              "displayName",
-                              e.target.value.trim() === "" ? null : e.target.value,
-                            )
-                          }
-                          placeholder="e.g., Abe"
-                          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label
-                          htmlFor="handle"
-                          className="block text-sm font-medium text-foreground"
-                        >
-                          Handle
-                        </label>
-                        <input
-                          id="handle"
-                          type="text"
-                          value={data.handle ?? ""}
-                          onChange={(e) => updateField("handle", normalizeHandle(e.target.value))}
-                          placeholder="e.g., abebe_dev"
-                          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
-                        />
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="displayName"
+                            className="block text-sm font-medium text-foreground"
+                          >
+                            Display name (optional)
+                          </label>
+                          <input
+                            id="displayName"
+                            type="text"
+                            value={data.displayName ?? ""}
+                            onChange={(e) =>
+                              updateField(
+                                "displayName",
+                                e.target.value.trim() === "" ? null : e.target.value,
+                              )
+                            }
+                            placeholder="e.g., Abe"
+                            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="handle"
+                            className="block text-sm font-medium text-foreground"
+                          >
+                            Handle
+                          </label>
+                          <input
+                            id="handle"
+                            type="text"
+                            value={data.handle ?? ""}
+                            onChange={(e) => updateField("handle", normalizeHandle(e.target.value))}
+                            placeholder="e.g., abebe_dev"
+                            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
+                          />
+                        </div>
                       </div>
                       <div className="space-y-1">
                         <label
