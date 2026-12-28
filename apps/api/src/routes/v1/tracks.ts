@@ -398,3 +398,58 @@ tracksRouter.delete("/:trackId/milestones/:milestoneId", requireMember, async (r
     milestoneId,
   });
 });
+
+// ============================================================================
+// PUBLISH TRACK
+// ============================================================================
+
+tracksRouter.post("/:trackId/publish", requireMember, async (req, res) => {
+  const memberId = req.member?.id;
+  const trackId = getParam(req.params.trackId);
+
+  if (!memberId) {
+    throw new AppError(401, "unauthenticated", "Sign in to publish a track.");
+  }
+
+  if (req.role !== "mentor" && req.role !== "admin") {
+    throw new AppError(403, "forbidden", "Only mentors can publish tracks.");
+  }
+
+  const { data: track, error } = await admin.rpc("publish_track", {
+    p_track: trackId,
+    p_actor: memberId,
+  });
+
+  if (error) {
+    if (error.code === "P0002") {
+      throw new AppError(404, "track_not_found", "Track not found.");
+    }
+
+    if (error.code === "42501") {
+      throw new AppError(403, "forbidden", "You cannot publish this track.");
+    }
+
+    if (error.code === "55000") {
+      throw new AppError(409, "track_not_draft", "Only draft tracks can be published.");
+    }
+
+    if (error.code === "22023") {
+      throw new AppError(422, "track_not_ready", error.message);
+    }
+
+    if (error.code === "22P02") {
+      throw new AppError(422, "invalid_track_id", "Provide a valid track ID.");
+    }
+
+    throw new AppError(500, "track_publish_failed", "Could not publish the track.");
+  }
+
+  if (!track) {
+    throw new AppError(500, "track_publish_failed", "The track was not returned.");
+  }
+
+  res.status(200).json({
+    message: "Track published successfully.",
+    track,
+  });
+});
