@@ -346,12 +346,12 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
       role="dialog"
       aria-modal="true"
       aria-label="Peak Craft onboarding"
-      className="fixed inset-0 z-50 flex min-h-0 items-stretch justify-center bg-[#081f4b]/75 backdrop-blur-md sm:items-center sm:p-6"
+      className="fixed inset-0 z-50 flex min-h-0 items-stretch justify-center overflow-y-auto bg-[radial-gradient(circle_at_50%_38%,rgba(34,211,238,0.14),rgba(8,31,75,0.82)_55%,rgba(3,10,26,0.92)_100%)] backdrop-blur-lg sm:items-center sm:p-6"
     >
       <div
         className={`flex h-full w-full flex-col overflow-hidden sm:h-auto sm:max-h-[calc(100dvh-3rem)] ${
           showWelcome
-            ? "max-w-lg rounded-3xl bg-[#081f4b] p-0 text-white shadow-2xl ring-1 ring-white/15 sm:border-0"
+            ? "max-w-lg rounded-3xl bg-[#081f4b] p-0 text-white shadow-[0_24px_80px_rgba(2,8,23,0.75)] ring-1 ring-[#22d3ee]/25 sm:border-0"
             : "max-w-lg bg-background shadow-2xl ring-1 ring-black/5 sm:rounded-3xl sm:border sm:border-white/20"
         }`}
       >
@@ -702,7 +702,7 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                 type="button"
                 onClick={handleBack}
                 disabled={submitting}
-                className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-[#081f4b] transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-100"
+                className="rounded-xl border border-slate-300 !bg-white px-5 py-2.5 text-sm font-medium !text-[#081f4b] transition-colors hover:!bg-slate-50 disabled:cursor-not-allowed disabled:!border-slate-200 disabled:!bg-slate-100 disabled:!text-slate-500 disabled:!opacity-100"
               >
                 Back
               </button>
