@@ -70,8 +70,8 @@ export function PeakCraftWelcome({ onStart, onSkipToForm }: PeakCraftWelcomeProp
     <Card className="overflow-hidden border border-[#081f4b]/20 bg-[#081f4b] text-white shadow-xl">
       <div className="h-1.5 w-full bg-gradient-to-r from-[#22d3ee] via-[#38bdf8] to-[#facc15]" />
 
-      <div className="space-y-6 p-6 sm:p-8">
-        <div className="flex items-center justify-between gap-2">
+      <div className="space-y-4 p-5 sm:px-7 sm:py-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="rounded-full border border-[#22d3ee]/30 bg-[#22d3ee]/10 px-3 py-1 text-xs font-medium text-[#67e8f9]">
             {currentBeat.eyebrow}
           </span>
@@ -95,7 +95,7 @@ export function PeakCraftWelcome({ onStart, onSkipToForm }: PeakCraftWelcomeProp
           </div>
         </div>
 
-        <div className="relative overflow-hidden rounded-2xl border border-[#22d3ee]/20 bg-[#041330] p-4">
+        <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#041330]/90 p-3">
           <svg
             viewBox="0 0 280 176"
             className="h-48 w-full"
@@ -196,7 +196,7 @@ export function PeakCraftWelcome({ onStart, onSkipToForm }: PeakCraftWelcomeProp
           </div>
         </div>
 
-        <div className="min-h-[84px] space-y-2 text-center">
+        <div className="space-y-2 text-center">
           <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
             {currentBeat.headline}
           </h1>
@@ -205,12 +205,12 @@ export function PeakCraftWelcome({ onStart, onSkipToForm }: PeakCraftWelcomeProp
           </p>
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-white/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-white/60">Takes about 60 seconds · Auto-saved as you go</p>
+        <div className="flex flex-col gap-3 border-t border-white/10 pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <p className="text-xs text-white/60">~60 seconds · Auto-saved</p>
           <button
             type="button"
             onClick={onStart}
-            className="w-full rounded-xl bg-gradient-to-r from-[#22d3ee] to-[#facc15] px-6 py-3 text-sm font-bold text-[#081f4b] shadow-md transition hover:opacity-95 sm:w-auto"
+            className="w-full rounded-xl bg-gradient-to-r from-[#22d3ee] to-[#facc15] shrink-0 whitespace-nowrap px-5 py-2.5 text-sm font-bold !text-[#081f4b] shadow-md transition hover:opacity-95 sm:w-auto"
           >
             Start the climb
           </button>

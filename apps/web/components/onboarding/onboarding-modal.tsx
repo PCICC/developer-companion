@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -328,8 +328,8 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
 
   if (loading || !currentStep) {
     return (
-      <div className="fixed inset-0 z-50 flex min-h-0 items-stretch justify-center bg-[#081f4b]/60 backdrop-blur-md text-foreground sm:items-center sm:p-6">
-        <div className="flex h-full w-full max-w-2xl flex-col overflow-hidden bg-background shadow-2xl sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:rounded-3xl sm:border sm:border-white/30">
+      <div className="fixed inset-0 z-50 flex min-h-0 items-stretch justify-center bg-[#081f4b]/75 backdrop-blur-md sm:items-center sm:p-3">
+        <div className="flex h-full w-full max-w-2xl flex-col overflow-hidden bg-background shadow-2xl sm:h-auto sm:max-h-[calc(100dvh-1.5rem)] sm:rounded-3xl sm:border sm:border-white/30">
           <Card className="border border-border bg-card p-8 text-center text-sm text-muted-foreground shadow-md">
             Loading onboarding...
           </Card>
@@ -346,43 +346,51 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
       role="dialog"
       aria-modal="true"
       aria-label="Peak Craft onboarding"
-      className="fixed inset-0 z-50 flex min-h-0 items-stretch justify-center bg-[#081f4b]/60 text-foreground backdrop-blur-md sm:items-center sm:p-6"
+      className="fixed inset-0 z-50 flex min-h-0 items-stretch justify-center bg-[#081f4b]/75 backdrop-blur-md sm:items-center sm:p-6"
     >
-      <div className="flex h-full w-full max-w-2xl flex-col overflow-hidden bg-background shadow-2xl sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:rounded-3xl sm:border sm:border-white/30">
-        <header className="shrink-0 border-b border-border bg-card/95 backdrop-blur">
-          <div className="mx-auto flex max-w-3xl items-center gap-4 px-4 py-3 sm:px-6">
-            <div className="flex shrink-0 items-center gap-2.5">
-              <span className="grid size-8 place-items-center rounded-lg bg-[#081f4b] font-heading text-sm font-bold text-[#facc15]">
-                P
-              </span>
-              <span className="hidden text-xs font-semibold tracking-tight text-foreground sm:inline">
-                Peak Craft
-              </span>
-            </div>
-
-            {!showWelcome && (
-              <div className="flex flex-1 items-center gap-3">
-                <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#081f4b]/10 dark:bg-white/10">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#22d3ee] to-[#facc15] transition-all duration-500 ease-out"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-                <span className="shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">
-                  {progressPct}%
+      <div
+        className={`flex h-full w-full flex-col overflow-hidden sm:h-auto sm:max-h-[calc(100dvh-3rem)] ${
+          showWelcome
+            ? "max-w-lg rounded-3xl bg-[#081f4b] p-0 text-white shadow-2xl ring-1 ring-white/15 sm:border-0"
+            : "max-w-lg bg-background shadow-2xl ring-1 ring-black/5 sm:rounded-3xl sm:border sm:border-white/20"
+        }`}
+      >
+        {!showWelcome && (
+          <header className="shrink-0 border-b border-border bg-card/95 backdrop-blur">
+            <div className="mx-auto flex w-full items-center gap-3 px-5 py-2.5">
+              <div className="flex shrink-0 items-center gap-2.5">
+                <span className="grid size-8 place-items-center rounded-lg bg-[#081f4b] font-heading text-sm font-bold text-[#22d3ee] ring-1 ring-[#22d3ee]/40">
+                  P
+                </span>
+                <span className="hidden text-xs font-semibold tracking-tight text-foreground sm:inline">
+                  Peak Craft
                 </span>
               </div>
-            )}
-          </div>
-        </header>
 
-        <main className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
-          <div className="mx-auto w-full max-w-xl">
+              {!showWelcome && (
+                <div className="flex flex-1 items-center gap-3">
+                  <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#081f4b] text-white hover:bg-[#081f4b]/90 focus-visible:ring-2 focus-visible:ring-[#22d3ee]/10 dark:bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#22d3ee] to-[#facc15] transition-all duration-500 ease-out"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                  <span className="shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">
+                    {progressPct}%
+                  </span>
+                </div>
+              )}
+            </div>
+          </header>
+        )}
+
+        <main className={`min-h-0 flex-1 ${"overflow-hidden p-0"}`}>
+          <div className={showWelcome ? "h-full w-full" : "w-full"}>
             {showWelcome ? (
               <PeakCraftWelcome onStart={() => setShowWelcome(false)} />
             ) : (
-              <Card className="overflow-hidden border border-[#081f4b]/15 bg-card shadow-lg">
-                <div className="relative bg-[#081f4b] px-6 pb-3 pt-4 text-white">
+              <Card className="overflow-hidden rounded-none border-0 bg-transparent shadow-none">
+                <div className="relative bg-[#081f4b] text-white hover:bg-[#081f4b]/90 focus-visible:ring-2 focus-visible:ring-[#22d3ee] px-5 pb-1 pt-2 text-white">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-medium text-[#67e8f9]">
                       Step {stepIndex + 1} of {ONBOARDING_STEPS.length}
@@ -416,48 +424,48 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                   </svg>
                 </div>
 
-                <div className="space-y-6 p-6 sm:p-8">
+                <div className="space-y-3 px-6 py-5">
                   <h1 className="text-2xl font-bold tracking-tight text-foreground">
                     {currentStep.title}
                   </h1>
 
                   {currentStep.id === "intro" && (
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                       <p className="text-sm leading-relaxed text-muted-foreground">
                         We&apos;ll pick your learning domain, calibrate your skill level, and set up
-                        your developer identityâ€”so every project and teammate recommendation fits
+                        your developer identity—so every project and teammate recommendation fits
                         you.
                       </p>
-                      <div className="grid gap-3 rounded-xl border border-[#22d3ee]/25 bg-[#081f4b]/5 p-4 text-xs text-foreground sm:grid-cols-3">
-                        <div>
-                          <span className="font-semibold text-[#081f4b] dark:text-[#67e8f9]">
-                            1. Domain
-                          </span>
-                          <p className="mt-0.5 text-muted-foreground">Pick your main track</p>
-                        </div>
-                        <div>
-                          <span className="font-semibold text-[#081f4b] dark:text-[#67e8f9]">
-                            2. Level
-                          </span>
-                          <p className="mt-0.5 text-muted-foreground">Set your starting point</p>
-                        </div>
-                        <div>
-                          <span className="font-semibold text-[#081f4b] dark:text-[#67e8f9]">
-                            3. Identity
-                          </span>
-                          <p className="mt-0.5 text-muted-foreground">Add handle &amp; GitHub</p>
-                        </div>
+                      <div className="grid grid-cols-1 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                        {[
+                          { num: "1", title: "Domain", desc: "Pick your track" },
+                          { num: "2", title: "Level", desc: "Set your level" },
+                          { num: "3", title: "Identity", desc: "GitHub & handle" },
+                        ].map((item) => (
+                          <div key={item.num} className="flex flex-col gap-1.5 px-4 py-3 text-left">
+                            <div className="flex items-center gap-2">
+                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#22d3ee]/15 text-[11px] font-semibold text-[#081f4b] ring-1 ring-[#22d3ee]/40">
+                                {item.num}
+                              </span>
+                              <span className="text-sm font-semibold text-foreground">
+                                {item.title}
+                              </span>
+                            </div>
+                            <span className="text-xs leading-snug text-muted-foreground">
+                              {item.desc}
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   )}
 
                   {currentStep.id === "domain" && (
-                    <div className="space-y-3">
-                      <p className="text-sm text-muted-foreground">
-                        Choose the primary track you want to grow in first. You can always explore
-                        others later.
+                    <div className="space-y-2.5">
+                      <p className="max-w-md text-sm leading-snug text-muted-foreground">
+                        Pick your primary track first—you can explore others later.
                       </p>
-                      <div className="grid gap-3">
+                      <div className="grid gap-2">
                         {DOMAIN_OPTIONS.map((option) => {
                           const selected = data.domainId === option.id;
                           return (
@@ -470,7 +478,7 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                                   option.id as OnboardingDraft["data"]["domainId"],
                                 )
                               }
-                              className={`rounded-2xl border p-4 text-left transition ${
+                              className={`rounded-xl border px-4 py-2.5 text-left transition ${
                                 selected
                                   ? `border-[#22d3ee] bg-gradient-to-r ${option.accent} ring-2 ring-[#22d3ee]/40`
                                   : "border-border bg-background hover:border-[#081f4b]/40 hover:bg-secondary/50"
@@ -481,12 +489,12 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                                   {option.title}
                                 </span>
                                 {selected && (
-                                  <span className="rounded-full bg-[#081f4b] px-2 py-0.5 text-[11px] font-semibold text-[#facc15]">
+                                  <span className="rounded-full bg-[#081f4b] text-white hover:bg-[#081f4b]/90 focus-visible:ring-2 focus-visible:ring-[#22d3ee] px-2 py-0.5 text-[11px] font-semibold text-[#facc15]">
                                     Selected
                                   </span>
                                 )}
                               </div>
-                              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                              <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
                                 {option.subtitle}
                               </p>
                             </button>
@@ -498,11 +506,10 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
 
                   {currentStep.id === "level" && (
                     <div className="space-y-3">
-                      <p className="text-sm text-muted-foreground">
-                        Be honestâ€”there&apos;s no wrong answer. This helps us match you with the
-                        right starter tasks.
+                      <p className="text-sm leading-snug text-muted-foreground text-balance">
+                        Pick your starting point so we match you with the right tasks.
                       </p>
-                      <div className="grid gap-3">
+                      <div className="grid gap-2">
                         {SKILL_LEVELS.map((level) => {
                           const selected = data.skillLevel === level.id;
                           return (
@@ -515,9 +522,9 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                                   level.id as OnboardingDraft["data"]["skillLevel"],
                                 )
                               }
-                              className={`rounded-2xl border p-4 text-left transition ${
+                              className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
                                 selected
-                                  ? "border-[#facc15] bg-[#facc15]/10 ring-2 ring-[#facc15]/40"
+                                  ? "border-[#22d3ee] bg-[#22d3ee]/10 ring-2 ring-[#22d3ee]/30"
                                   : "border-border bg-background hover:border-[#081f4b]/40 hover:bg-secondary/50"
                               }`}
                             >
@@ -540,11 +547,11 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                   )}
 
                   {currentStep.id === "identity" && (
-                    <div className="space-y-4">
-                      <p className="text-sm text-muted-foreground">
-                        Tell teammates what to call you and optionally link your GitHub profile.
+                    <div className="space-y-2.5">
+                      <p className="text-sm leading-snug text-muted-foreground text-balance">
+                        Set how teammates see you and optionally link GitHub.
                       </p>
-                      <div className="space-y-1.5">
+                      <div className="space-y-1">
                         <label
                           htmlFor="fullName"
                           className="block text-sm font-medium text-foreground"
@@ -557,10 +564,10 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                           value={data.fullName}
                           onChange={(e) => updateField("fullName", e.target.value)}
                           placeholder="e.g., Abebe Bikila"
-                          className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
+                          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
                         />
                       </div>
-                      <div className="space-y-1.5">
+                      <div className="space-y-1">
                         <label
                           htmlFor="displayName"
                           className="block text-sm font-medium text-foreground"
@@ -578,10 +585,10 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                             )
                           }
                           placeholder="e.g., Abe"
-                          className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
+                          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
                         />
                       </div>
-                      <div className="space-y-1.5">
+                      <div className="space-y-1">
                         <label
                           htmlFor="handle"
                           className="block text-sm font-medium text-foreground"
@@ -594,10 +601,10 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                           value={data.handle ?? ""}
                           onChange={(e) => updateField("handle", normalizeHandle(e.target.value))}
                           placeholder="e.g., abebe_dev"
-                          className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
+                          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
                         />
                       </div>
-                      <div className="space-y-1.5">
+                      <div className="space-y-1">
                         <label
                           htmlFor="githubUrl"
                           className="block text-sm font-medium text-foreground"
@@ -615,14 +622,14 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                             )
                           }
                           placeholder="https://github.com/username"
-                          className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
+                          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
                         />
                       </div>
                     </div>
                   )}
 
                   {currentStep.id === "review" && (
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                       <p className="text-sm text-muted-foreground">
                         Double-check your Peak Craft profile before finishing your climb.
                       </p>
@@ -689,13 +696,13 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
         </main>
 
         {!showWelcome && (
-          <footer className="shrink-0 border-t border-border bg-card/95 px-4 py-3 backdrop-blur sm:px-6">
-            <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
+          <footer className="shrink-0 border-t border-border bg-card/95 px-5 py-2.5 backdrop-blur sm:px-6">
+            <div className="mx-auto flex w-full items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={handleBack}
                 disabled={submitting}
-                className="rounded-xl border border-border bg-secondary px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary/80 disabled:opacity-40"
+                className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-[#081f4b] transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-100"
               >
                 Back
               </button>
@@ -704,7 +711,7 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="rounded-xl bg-[#081f4b] px-6 py-2.5 text-sm font-bold text-[#facc15] shadow-sm transition hover:bg-[#0d2b63]"
+                  className="rounded-xl bg-[#081f4b] text-white hover:bg-[#081f4b]/90 focus-visible:ring-2 focus-visible:ring-[#22d3ee] px-6 py-2.5 text-sm font-bold !text-white shadow-sm transition-colors hover:bg-[#0d2b63] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Continue
                 </button>
