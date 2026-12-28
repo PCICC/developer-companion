@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { AppShell, Button, Card, CardContent } from "@pcic/ui";
+import { AchievementsBadges } from "../../components/profile/achievements-badges";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "../../lib/auth/auth-context";
 
@@ -320,7 +321,6 @@ export default function ProfilePage() {
   const displayName = profile.name.trim() || authName || "Hafsa Omer";
   const handle = profile.handle.trim() || displayName.toLowerCase().replace(/[^a-z0-9]/g, "");
   const initials = displayName.charAt(0).toUpperCase();
-  const unlockedCount = badges.filter((b) => b.unlocked).length;
 
   return (
     <AppShell
@@ -556,35 +556,7 @@ export default function ProfilePage() {
           </p>
         </section>
 
-        <section className="space-y-5">
-          <div className="flex items-center justify-between border-b border-border pb-3">
-            <h2 className="font-mono text-base font-semibold tracking-tight">Badges</h2>
-            <span className="font-mono text-xs text-muted-foreground">
-              {unlockedCount} of {badges.length} unlocked
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {badges.map((badge) => (
-              <div
-                key={badge.id}
-                className="group flex flex-col items-start rounded-xl border border-border bg-card p-3 transition hover:border-foreground/25"
-              >
-                <div
-                  className={`grid aspect-square w-full place-items-center rounded-lg p-3 text-center font-mono text-xs font-bold tracking-wider ${
-                    badge.unlocked ? badge.accent : "bg-muted text-muted-foreground/60 grayscale"
-                  }`}
-                >
-                  <span>{badge.code}</span>
-                </div>
-                <p className="mt-2.5 text-xs font-semibold leading-snug">{badge.title}</p>
-                <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">
-                  {badge.detail}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
+        <AchievementsBadges badges={badges} />
       </div>
     </AppShell>
   );
