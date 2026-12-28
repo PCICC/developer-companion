@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import "./globals.css";
-import { AuthProvider } from "../lib/auth/auth-context";
+import { AppProviders } from "../components/app-providers";
 
 export const metadata: Metadata = {
   title: "PCIC Developer Companion",
@@ -31,7 +31,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
-        <AuthProvider>{children}</AuthProvider>
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );
