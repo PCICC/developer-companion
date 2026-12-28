@@ -31,6 +31,11 @@ interface StoredTask {
   status: "Pending" | "Submitted" | "Approved";
 }
 
+function yearStringToNumber(year: string): number | null {
+  const match = year.match(/^([1-5])/);
+  return match ? Number(match[1]) : null;
+}
+
 const emptyProfile: Profile = {
   name: "",
   handle: "",
@@ -104,7 +109,15 @@ export default function ProfilePage() {
 
         if (cancelled) return;
 
+        const { data: memberRow } = await supabase
+          .from("members")
+          .select("full_name, display_name, handle, bio, avatar_url, year_of_study")
+          .eq("email", user?.email ?? authEmail ?? "")
+          .maybeSingle();
+
         const resolvedName =
+          memberRow?.full_name ||
+          memberRow?.display_name ||
           saved.name ||
           user?.user_metadata?.fullName ||
           user?.user_metadata?.full_name ||
@@ -116,10 +129,12 @@ export default function ProfilePage() {
           ...emptyProfile,
           ...saved,
           name: resolvedName,
-          handle: saved.handle || defaultHandle,
+          handle: memberRow?.handle || saved.handle || defaultHandle,
           email: saved.email || user?.email || authEmail || "",
           program: result.department || saved.program || "Computer Science",
           year: result.academicYear || saved.year || "3rd year",
+          bio: memberRow?.bio ?? saved.bio ?? "",
+          photo: memberRow?.avatar_url ?? saved.photo ?? "",
         });
 
         if (
@@ -181,25 +196,44 @@ export default function ProfilePage() {
         throw new Error("Please log in to save your profile.");
       }
 
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api/v1/profile`,
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${accessToken}`,
-          },
-          body: JSON.stringify({
-            department: profile.program,
-            academicYear: profile.year,
-          }),
+      const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+
+      const response = await fetch(`${apiBase}/api/v1/profile`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
         },
-      );
+        body: JSON.stringify({
+          department: profile.program,
+          academicYear: profile.year,
+        }),
+      });
 
       const result = await response.json();
-
       if (!response.ok) {
         throw new Error(result.message ?? "Could not save your profile.");
+      }
+
+      const meResponse = await fetch(`${apiBase}/api/v1/profile/me`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          fullName: profile.name.trim(),
+          displayName: profile.name.trim() || null,
+          handle: profile.handle.trim() || null,
+          yearOfStudy: yearStringToNumber(profile.year),
+          bio: profile.bio.trim() || null,
+          avatarUrl: profile.photo && profile.photo.startsWith("http") ? profile.photo : null,
+        }),
+      });
+
+      const meResult = await meResponse.json();
+      if (!meResponse.ok) {
+        throw new Error(meResult.message ?? "Could not save your profile details.");
       }
 
       localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
@@ -213,36 +247,60 @@ export default function ProfilePage() {
     }
   }
 
-  function handlePhoto(event: ChangeEvent<HTMLInputElement>) {
+  async function handlePhoto(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
       setMessage("Please select an image file.");
+      event.target.value = "";
       return;
     }
 
     if (file.size > 1024 * 1024) {
       setMessage("Please choose an image smaller than 1 MB.");
+      event.target.value = "";
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const nextPhoto = String(reader.result);
-      const nextProfile = { ...profile, photo: nextPhoto };
-      setProfile(nextProfile);
-      try {
-        localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile));
-        window.dispatchEvent(new Event("pcic-profile-updated"));
-        setMessage("Profile photo updated.");
-      } catch {
-        setMessage("Photo preview updated. Save profile to keep it.");
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("Could not read that image."));
+        reader.readAsDataURL(file);
+      });
+
+      const supabase = createClient();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) throw new Error("Sign in again before uploading a photo.");
+
+      const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+      const response = await fetch(`${apiBase}/api/v1/profile/avatar`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ image: dataUrl }),
+      });
+
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.message ?? "Could not upload the photo.");
       }
-    };
-    reader.onerror = () => setMessage("Could not read that image.");
-    reader.readAsDataURL(file);
-    event.target.value = "";
+
+      const nextProfile = { ...profile, photo: result.avatarUrl };
+      setProfile(nextProfile);
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile));
+      window.dispatchEvent(new Event("pcic-profile-updated"));
+      setMessage("Profile photo saved.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not upload the photo.");
+    } finally {
+      event.target.value = "";
+    }
   }
 
   function copyProfileHandle() {
@@ -333,7 +391,7 @@ export default function ProfilePage() {
     >
       <div className="space-y-8">
         <section className="relative overflow-hidden rounded-2xl border border-border bg-card p-6 sm:p-8">
-          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.9fr)] lg:items-stretch">
             <div className="space-y-5">
               <div className="relative w-fit">
                 <div className="grid size-24 place-items-center overflow-hidden rounded-xl border border-border bg-secondary font-heading text-3xl font-bold">
@@ -414,6 +472,8 @@ export default function ProfilePage() {
                 )}
               </div>
             </div>
+
+            <AchievementsBadges badges={badges} variant="panel" />
           </div>
 
           {message && (
@@ -555,8 +615,6 @@ export default function ProfilePage() {
               `A ${profile.year || "3rd year"} ${profile.program || "Computer Science"} builder in ${domain}.`}
           </p>
         </section>
-
-        <AchievementsBadges badges={badges} />
       </div>
     </AppShell>
   );

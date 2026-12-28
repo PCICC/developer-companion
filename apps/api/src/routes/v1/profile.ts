@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { v2 as cloudinary } from "cloudinary";
 import { z } from "zod";
 import { ProfileUpdateSchema } from "@pcic/shared";
 
@@ -125,4 +126,52 @@ profileRouter.put("/me", requireMember, validateBody(ProfileUpdateSchema), async
   }
 
   res.status(200).json({ profile: data });
+});
+
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
+
+const avatarSchema = z.object({
+  image: z
+    .string()
+    .startsWith("data:image/", "Please upload a valid image file.")
+    .max(2_000_000, "Image is too large. Please keep it under 1 MB."),
+});
+
+// Upload the logged-in member's profile photo to Cloudinary.
+profileRouter.post("/avatar", requireMember, async (req, res) => {
+  const memberId = req.member?.id;
+  if (!memberId) {
+    throw new AppError(401, "unauthenticated", "Please log in.");
+  }
+
+  const parsed = avatarSchema.safeParse(req.body);
+  if (!parsed.success) {
+    throw new AppError(
+      422,
+      "validation_error",
+      parsed.error.issues[0]?.message ?? "Invalid image data.",
+    );
+  }
+
+  const uploaded = await cloudinary.uploader.upload(parsed.data.image, {
+    folder: "pcic/avatars",
+    public_id: memberId,
+    overwrite: true,
+    resource_type: "image",
+  });
+
+  const { error } = await admin
+    .from("members")
+    .update({ avatar_url: uploaded.secure_url })
+    .eq("id", memberId);
+
+  if (error) {
+    throw new AppError(500, "avatar_save_failed", "Could not save your profile photo.");
+  }
+
+  res.status(200).json({ avatarUrl: uploaded.secure_url });
 });
