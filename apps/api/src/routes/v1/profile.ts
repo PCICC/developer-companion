@@ -121,6 +121,8 @@ profileRouter.put("/me", requireMember, validateBody(ProfileUpdateSchema), async
       500,
       "profile_update_failed",
       "Could not save your profile. Please try again.",
+      undefined,
+      error?.message ?? "The profile update returned no member row.",
     );
   }
 

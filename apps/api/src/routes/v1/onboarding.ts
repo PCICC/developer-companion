@@ -203,7 +203,13 @@ onboardingRouter.patch("/profile", validateBody(SaveProfileSchema), async (req, 
     .eq("id", memberId);
 
   if (error) {
-    throw new AppError(500, "profile_save_failed", "Could not complete your profile.");
+    throw new AppError(
+      500,
+      "profile_save_failed",
+      "Could not complete your profile.",
+      undefined,
+      error.message,
+    );
   }
 
   res.json({
