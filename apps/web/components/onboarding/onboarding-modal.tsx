@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ProfileUpdateSchema, SaveProfileSchema } from "@pcic/shared";
 import { Card } from "@pcic/ui";
@@ -54,9 +54,18 @@ const SKILL_LEVELS = [
   },
 ] as const;
 
-function normalizeHandle(handle: string | null): string | null {
-  const normalized = handle?.trim().replace(/^@+/, "") ?? "";
-  return normalized || null;
+function isGitHubProfileUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const username = url.pathname.replace(/^\/+|\/+$/g, "");
+    return (
+      (url.protocol === "http:" || url.protocol === "https:") &&
+      (url.hostname === "github.com" || url.hostname === "www.github.com") &&
+      /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/.test(username)
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
@@ -102,11 +111,6 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
   }, [userId, loading, stepIndex, data]);
 
   const currentStep = ONBOARDING_STEPS[stepIndex];
-  const progressPct = useMemo(
-    () => Math.round(((stepIndex + 1) / ONBOARDING_STEPS.length) * 100),
-    [stepIndex],
-  );
-
   function updateField<K extends keyof OnboardingDraft["data"]>(
     key: K,
     value: OnboardingDraft["data"][K],
@@ -131,30 +135,26 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
     }
 
     if (currentStep.id === "identity") {
-      const fullNameCheck = ProfileUpdateSchema.shape.fullName.safeParse(data.fullName);
-      if (!fullNameCheck.success) {
-        setFieldError(fullNameCheck.error.issues[0]?.message ?? "Please enter your full name.");
-        return false;
-      }
-
-      const displayNameCheck = ProfileUpdateSchema.shape.displayName.safeParse(data.displayName);
+      const displayName = data.displayName?.trim() ?? "";
+      const displayNameCheck = SaveProfileSchema.shape.displayName.safeParse(displayName);
       if (!displayNameCheck.success) {
-        setFieldError(displayNameCheck.error.issues[0]?.message ?? "Invalid display name.");
-        return false;
-      }
-
-      const handleCheck = ProfileUpdateSchema.shape.handle.safeParse(data.handle);
-      if (!handleCheck.success) {
-        setFieldError(handleCheck.error.issues[0]?.message ?? "Invalid handle.");
-        return false;
-      }
-
-      const githubCheck = SaveProfileSchema.shape.githubUrl.safeParse(data.githubUrl ?? "");
-      if (!githubCheck.success) {
         setFieldError(
-          githubCheck.error.issues[0]?.message ??
-            "Must be a valid GitHub URL (e.g., https://github.com/username).",
+          displayName
+            ? (displayNameCheck.error.issues[0]?.message ?? "Enter a valid display name.")
+            : "Please enter your display name.",
         );
+        return false;
+      }
+
+      const githubUrl = data.githubUrl?.trim() ?? "";
+      if (!githubUrl) {
+        setFieldError("Please enter your GitHub profile URL.");
+        return false;
+      }
+
+      const githubCheck = SaveProfileSchema.shape.githubUrl.safeParse(githubUrl);
+      if (!githubCheck.success || !isGitHubProfileUrl(githubUrl)) {
+        setFieldError("Enter a valid GitHub profile URL, such as https://github.com/username.");
         return false;
       }
     }
@@ -180,10 +180,28 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
   async function handleSubmit() {
     setSubmitError(null);
 
+    const displayName = data.displayName?.trim() ?? "";
+    if (!displayName) {
+      setSubmitError("Please enter your display name.");
+      return;
+    }
+
+    const githubUrl = data.githubUrl?.trim() ?? "";
+    if (!githubUrl) {
+      setSubmitError("Please enter your GitHub profile URL.");
+      return;
+    }
+
+    const githubCheck = SaveProfileSchema.shape.githubUrl.safeParse(githubUrl);
+    if (!githubCheck.success || !isGitHubProfileUrl(githubUrl)) {
+      setSubmitError("Enter a valid GitHub profile URL, such as https://github.com/username.");
+      return;
+    }
+
     const parsedProfile = ProfileUpdateSchema.safeParse({
-      fullName: data.fullName,
-      displayName: data.displayName,
-      handle: normalizeHandle(data.handle),
+      fullName: displayName,
+      displayName,
+      handle: null,
       yearOfStudy: data.yearOfStudy,
       bio: data.bio,
       avatarUrl: data.avatarUrl,
@@ -196,17 +214,8 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
       return;
     }
 
-    const githubCheck = SaveProfileSchema.shape.githubUrl.safeParse(data.githubUrl ?? "");
-    if (!githubCheck.success) {
-      setSubmitError(
-        githubCheck.error.issues[0]?.message ??
-          "Must be a valid GitHub URL (e.g., https://github.com/username).",
-      );
-      return;
-    }
-
     const parsedOnboardingProfile = SaveProfileSchema.safeParse({
-      displayName: data.displayName?.trim() || data.fullName.trim(),
+      displayName,
       avatarId: "user",
       githubUrl: githubCheck.data,
     });
@@ -355,20 +364,6 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                   Peak Craft
                 </span>
               </div>
-
-              {!showWelcome && (
-                <div className="flex flex-1 items-center gap-3">
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-secondary">
-                    <div
-                      className="h-full rounded-full bg-primary transition-[width] duration-300 motion-reduce:transition-none"
-                      style={{ width: `${progressPct}%` }}
-                    />
-                  </div>
-                  <span className="shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">
-                    {progressPct}%
-                  </span>
-                </div>
-              )}
             </div>
           </header>
         )}
@@ -380,11 +375,10 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
             ) : (
               <Card className="overflow-hidden rounded-none border-0 bg-transparent shadow-none">
                 <div className="border-b border-border bg-card px-5 py-3">
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="font-medium text-primary">
+                  <div className="flex items-center text-xs text-muted-foreground">
+                    <span className="font-medium text-muted-foreground">
                       Step {stepIndex + 1} of {ONBOARDING_STEPS.length}
                     </span>
-                    <span className="font-medium text-foreground">{currentStep.title}</span>
                   </div>
                 </div>
 
@@ -396,19 +390,18 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                   {currentStep.id === "intro" && (
                     <div className="space-y-3">
                       <p className="text-sm leading-relaxed text-muted-foreground">
-                        We&apos;ll pick your learning domain, calibrate your skill level, and set up
-                        your developer identity—so every project and teammate recommendation fits
-                        you.
+                        Choose your track, set your level, and add your GitHub so we can match you
+                        with projects and teammates.
                       </p>
                       <div className="grid grid-cols-1 divide-y divide-border/70 overflow-hidden rounded-2xl border border-border bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                         {[
                           { num: "1", title: "Domain", desc: "Pick your track" },
                           { num: "2", title: "Level", desc: "Set your level" },
-                          { num: "3", title: "Identity", desc: "GitHub & handle" },
+                          { num: "3", title: "Identity", desc: "Display name & GitHub" },
                         ].map((item) => (
                           <div key={item.num} className="flex flex-col gap-1.5 px-4 py-3 text-left">
                             <div className="flex items-center gap-2">
-                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[11px] font-semibold text-primary">
+                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-secondary text-[11px] font-semibold text-muted-foreground">
                                 {item.num}
                               </span>
                               <span className="text-sm font-semibold text-foreground">
@@ -427,7 +420,7 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                   {currentStep.id === "domain" && (
                     <div className="space-y-2.5">
                       <p className="max-w-md text-sm leading-snug text-muted-foreground">
-                        Pick your primary track first—you can explore others later.
+                        Pick your primary track first. You can explore others later.
                       </p>
                       <div className="grid gap-2">
                         {DOMAIN_OPTIONS.map((option) => {
@@ -452,11 +445,6 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                                 <span className="text-sm font-bold text-foreground">
                                   {option.title}
                                 </span>
-                                {selected && (
-                                  <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
-                                    Selected
-                                  </span>
-                                )}
                               </div>
                               <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
                                 {option.subtitle}
@@ -496,9 +484,6 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                                 <span className="text-sm font-bold text-foreground">
                                   {level.title}
                                 </span>
-                                <span className="rounded-full border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                                  {level.altitude}
-                                </span>
                               </div>
                               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                                 {level.summary}
@@ -513,73 +498,41 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                   {currentStep.id === "identity" && (
                     <div className="space-y-2.5">
                       <p className="text-sm leading-snug text-muted-foreground text-balance">
-                        Set how teammates see you and optionally link GitHub.
+                        Set how teammates see you and link your GitHub.
                       </p>
                       <div className="space-y-1">
                         <label
-                          htmlFor="fullName"
+                          htmlFor="displayName"
                           className="block text-sm font-medium text-foreground"
                         >
-                          Full name *
+                          Display name
                         </label>
                         <input
-                          id="fullName"
+                          id="displayName"
                           type="text"
-                          value={data.fullName}
-                          onChange={(e) => updateField("fullName", e.target.value)}
-                          placeholder="e.g., Abebe Bikila"
+                          required
+                          value={data.displayName ?? ""}
+                          onChange={(e) =>
+                            updateField(
+                              "displayName",
+                              e.target.value.trim() === "" ? null : e.target.value,
+                            )
+                          }
+                          placeholder="e.g., Abe"
                           className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/40"
                         />
-                      </div>
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div className="space-y-1">
-                          <label
-                            htmlFor="displayName"
-                            className="block text-sm font-medium text-foreground"
-                          >
-                            Display name (optional)
-                          </label>
-                          <input
-                            id="displayName"
-                            type="text"
-                            value={data.displayName ?? ""}
-                            onChange={(e) =>
-                              updateField(
-                                "displayName",
-                                e.target.value.trim() === "" ? null : e.target.value,
-                              )
-                            }
-                            placeholder="e.g., Abe"
-                            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/40"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label
-                            htmlFor="handle"
-                            className="block text-sm font-medium text-foreground"
-                          >
-                            Handle
-                          </label>
-                          <input
-                            id="handle"
-                            type="text"
-                            value={data.handle ?? ""}
-                            onChange={(e) => updateField("handle", normalizeHandle(e.target.value))}
-                            placeholder="e.g., abebe_dev"
-                            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/40"
-                          />
-                        </div>
                       </div>
                       <div className="space-y-1">
                         <label
                           htmlFor="githubUrl"
                           className="block text-sm font-medium text-foreground"
                         >
-                          GitHub profile URL (optional)
+                          GitHub profile URL
                         </label>
                         <input
                           id="githubUrl"
                           type="url"
+                          required
                           value={data.githubUrl ?? ""}
                           onChange={(e) =>
                             updateField(
@@ -613,19 +566,9 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                           </dd>
                         </div>
                         <div className="flex justify-between gap-4">
-                          <dt className="text-muted-foreground">Full name</dt>
-                          <dd className="font-medium text-foreground">{data.fullName || "â€”"}</dd>
-                        </div>
-                        <div className="flex justify-between gap-4">
                           <dt className="text-muted-foreground">Display name</dt>
                           <dd className="font-medium text-foreground">
                             {data.displayName || "â€”"}
-                          </dd>
-                        </div>
-                        <div className="flex justify-between gap-4">
-                          <dt className="text-muted-foreground">Handle</dt>
-                          <dd className="font-medium text-foreground">
-                            {data.handle ? `@${data.handle}` : "â€”"}
                           </dd>
                         </div>
                         <div className="flex justify-between gap-4">
