@@ -20,19 +20,16 @@ const DOMAIN_OPTIONS = [
     id: "code_crafters",
     title: "Code Crafters",
     subtitle: "Web & mobile engineering, APIs, and full-stack product building.",
-    accent: "from-[#22d3ee]/20 to-[#081f4b]/10",
   },
   {
     id: "cyber_security",
     title: "Cyber Security",
     subtitle: "Security fundamentals, defensive tooling, and safe systems.",
-    accent: "from-[#38bdf8]/20 to-[#081f4b]/10",
   },
   {
     id: "data_science",
     title: "Data Science",
     subtitle: "Data analysis, machine learning, and insight visualization.",
-    accent: "from-[#facc15]/20 to-[#081f4b]/10",
   },
 ] as const;
 
@@ -109,14 +106,6 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
     () => Math.round(((stepIndex + 1) / ONBOARDING_STEPS.length) * 100),
     [stepIndex],
   );
-
-  const frameClimber = useMemo(() => {
-    const ratio = progressPct / 100;
-    return {
-      x: 28 + ratio * 184,
-      y: 44 - ratio * 28,
-    };
-  }, [progressPct]);
 
   function updateField<K extends keyof OnboardingDraft["data"]>(
     key: K,
@@ -328,8 +317,8 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
 
   if (loading || !currentStep) {
     return (
-      <div className="fixed inset-0 z-50 flex min-h-0 items-stretch justify-center bg-[#081f4b]/75 backdrop-blur-md sm:items-center sm:p-3">
-        <div className="flex h-full w-full max-w-2xl flex-col overflow-hidden bg-background shadow-2xl sm:h-auto sm:max-h-[calc(100dvh-1.5rem)] sm:rounded-3xl sm:border sm:border-white/30">
+      <div className="fixed inset-0 z-50 flex min-h-0 items-stretch justify-center bg-foreground/35 sm:items-center sm:p-3">
+        <div className="flex h-full w-full max-w-2xl flex-col overflow-hidden bg-background shadow-xl sm:h-auto sm:max-h-[calc(100dvh-1.5rem)] sm:rounded-3xl sm:border sm:border-border">
           <Card className="border border-border bg-card p-8 text-center text-sm text-muted-foreground shadow-md">
             Loading onboarding...
           </Card>
@@ -346,20 +335,20 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
       role="dialog"
       aria-modal="true"
       aria-label="Peak Craft onboarding"
-      className="fixed inset-0 z-50 flex min-h-0 items-stretch justify-center overflow-y-auto bg-[radial-gradient(circle_at_50%_38%,rgba(34,211,238,0.14),rgba(8,31,75,0.82)_55%,rgba(3,10,26,0.92)_100%)] backdrop-blur-lg sm:items-center sm:p-6"
+      className="fixed inset-0 z-50 flex min-h-0 items-stretch justify-center overflow-y-auto bg-foreground/35 sm:items-center sm:p-6"
     >
       <div
         className={`flex h-full w-full flex-col overflow-hidden sm:h-auto sm:max-h-[calc(100dvh-3rem)] ${
           showWelcome
-            ? "max-w-lg rounded-3xl bg-[#081f4b] p-0 text-white shadow-[0_24px_80px_rgba(2,8,23,0.75)] ring-1 ring-[#22d3ee]/25 sm:border-0"
-            : "max-w-lg bg-background shadow-2xl ring-1 ring-black/5 sm:rounded-3xl sm:border sm:border-white/20"
+            ? "max-w-lg rounded-2xl bg-background p-0 text-foreground shadow-xl sm:border sm:border-border"
+            : "max-w-lg bg-background shadow-xl sm:rounded-2xl sm:border sm:border-border"
         }`}
       >
         {!showWelcome && (
-          <header className="shrink-0 border-b border-border bg-card/95 backdrop-blur">
+          <header className="shrink-0 border-b border-border bg-card">
             <div className="mx-auto flex w-full items-center gap-3 px-5 py-2.5">
               <div className="flex shrink-0 items-center gap-2.5">
-                <span className="grid size-8 place-items-center rounded-lg bg-[#081f4b] font-heading text-sm font-bold text-[#22d3ee] ring-1 ring-[#22d3ee]/40">
+                <span className="grid size-8 place-items-center rounded-lg bg-primary font-heading text-sm font-bold text-primary-foreground">
                   P
                 </span>
                 <span className="hidden text-xs font-semibold tracking-tight text-foreground sm:inline">
@@ -369,9 +358,9 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
 
               {!showWelcome && (
                 <div className="flex flex-1 items-center gap-3">
-                  <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#081f4b] text-white hover:bg-[#081f4b]/90 focus-visible:ring-2 focus-visible:ring-[#22d3ee]/10 dark:bg-white/10">
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-secondary">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#22d3ee] to-[#facc15] transition-all duration-500 ease-out"
+                      className="h-full rounded-full bg-primary transition-[width] duration-300 motion-reduce:transition-none"
                       style={{ width: `${progressPct}%` }}
                     />
                   </div>
@@ -390,38 +379,13 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
               <PeakCraftWelcome onStart={() => setShowWelcome(false)} />
             ) : (
               <Card className="overflow-hidden rounded-none border-0 bg-transparent shadow-none">
-                <div className="relative bg-[#081f4b] text-white hover:bg-[#081f4b]/90 focus-visible:ring-2 focus-visible:ring-[#22d3ee] px-5 pb-1 pt-2 text-white">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[#67e8f9]">
+                <div className="border-b border-border bg-card px-5 py-3">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span className="font-medium text-primary">
                       Step {stepIndex + 1} of {ONBOARDING_STEPS.length}
                     </span>
-                    <span className="font-medium text-[#fde047]">{currentStep.title}</span>
+                    <span className="font-medium text-foreground">{currentStep.title}</span>
                   </div>
-                  <svg
-                    viewBox="0 0 240 52"
-                    className="mt-2 h-12 w-full"
-                    role="img"
-                    aria-label={`Ascent progress: ${progressPct}%`}
-                  >
-                    <polygon points="0,52 60,22 120,52" fill="#0d2b63" />
-                    <polygon points="90,52 162,12 240,52" fill="#0b2555" />
-                    <polygon points="162,12 150,24 162,21 174,24" fill="#facc15" />
-                    <polyline
-                      fill="none"
-                      points="28,44 92,32 148,26 212,16"
-                      stroke="#22d3ee"
-                      strokeOpacity="0.6"
-                      strokeWidth="1.5"
-                      strokeDasharray="3 3"
-                    />
-                    <g
-                      className="transition-all duration-500 ease-out"
-                      transform={`translate(${frameClimber.x}, ${frameClimber.y})`}
-                    >
-                      <circle r="7" fill="#22d3ee" opacity="0.25" />
-                      <circle r="3.5" fill="#fde047" />
-                    </g>
-                  </svg>
                 </div>
 
                 <div className="space-y-3 px-6 py-5">
@@ -444,7 +408,7 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                         ].map((item) => (
                           <div key={item.num} className="flex flex-col gap-1.5 px-4 py-3 text-left">
                             <div className="flex items-center gap-2">
-                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#22d3ee]/15 text-[11px] font-semibold text-[#081f4b] ring-1 ring-[#22d3ee]/40">
+                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[11px] font-semibold text-primary">
                                 {item.num}
                               </span>
                               <span className="text-sm font-semibold text-foreground">
@@ -480,8 +444,8 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                               }
                               className={`rounded-xl border px-4 py-2.5 text-left transition ${
                                 selected
-                                  ? `border-[#22d3ee] bg-gradient-to-r ${option.accent} ring-2 ring-[#22d3ee]/40`
-                                  : "border-border bg-background hover:border-[#081f4b]/40 hover:bg-secondary/50"
+                                  ? "border-primary bg-primary/10 ring-1 ring-primary"
+                                  : "border-border bg-background hover:border-primary/60 hover:bg-secondary/50"
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
@@ -489,7 +453,7 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                                   {option.title}
                                 </span>
                                 {selected && (
-                                  <span className="rounded-full bg-[#081f4b] text-white hover:bg-[#081f4b]/90 focus-visible:ring-2 focus-visible:ring-[#22d3ee] px-2 py-0.5 text-[11px] font-semibold text-[#facc15]">
+                                  <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
                                     Selected
                                   </span>
                                 )}
@@ -524,8 +488,8 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                               }
                               className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
                                 selected
-                                  ? "border-[#22d3ee] bg-[#22d3ee]/10 ring-2 ring-[#22d3ee]/30"
-                                  : "border-border bg-background hover:border-[#081f4b]/40 hover:bg-secondary/50"
+                                  ? "border-primary bg-primary/10 ring-1 ring-primary"
+                                  : "border-border bg-background hover:border-primary/60 hover:bg-secondary/50"
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
@@ -564,7 +528,7 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                           value={data.fullName}
                           onChange={(e) => updateField("fullName", e.target.value)}
                           placeholder="e.g., Abebe Bikila"
-                          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
+                          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/40"
                         />
                       </div>
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -586,7 +550,7 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                               )
                             }
                             placeholder="e.g., Abe"
-                            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
+                            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/40"
                           />
                         </div>
                         <div className="space-y-1">
@@ -602,7 +566,7 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                             value={data.handle ?? ""}
                             onChange={(e) => updateField("handle", normalizeHandle(e.target.value))}
                             placeholder="e.g., abebe_dev"
-                            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
+                            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/40"
                           />
                         </div>
                       </div>
@@ -624,7 +588,7 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                             )
                           }
                           placeholder="https://github.com/username"
-                          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#22d3ee] focus:outline-none focus:ring-2 focus:ring-[#22d3ee]/25"
+                          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/40"
                         />
                       </div>
                     </div>
@@ -698,13 +662,13 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
         </main>
 
         {!showWelcome && (
-          <footer className="shrink-0 border-t border-border bg-card/95 px-5 py-2.5 backdrop-blur sm:px-6">
+          <footer className="shrink-0 border-t border-border bg-card/95 px-5 py-2.5 sm:px-6">
             <div className="mx-auto flex w-full items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={handleBack}
                 disabled={submitting}
-                className="rounded-xl border border-slate-300 !bg-white px-5 py-2.5 text-sm font-medium !text-[#081f4b] transition-colors hover:!bg-slate-50 disabled:cursor-not-allowed disabled:!border-slate-200 disabled:!bg-slate-100 disabled:!text-slate-500 disabled:!opacity-100"
+                className="rounded-xl border border-border bg-background px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Back
               </button>
@@ -713,7 +677,7 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="rounded-xl bg-[#081f4b] text-white hover:bg-[#081f4b]/90 focus-visible:ring-2 focus-visible:ring-[#22d3ee] px-6 py-2.5 text-sm font-bold !text-white shadow-sm transition-colors hover:bg-[#0d2b63] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Continue
                 </button>
@@ -722,7 +686,7 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                   type="button"
                   onClick={() => void handleSubmit()}
                   disabled={submitting}
-                  className="rounded-xl bg-gradient-to-r from-[#22d3ee] to-[#facc15] px-6 py-2.5 text-sm font-bold text-[#081f4b] shadow-sm transition hover:opacity-95 disabled:opacity-50"
+                  className="rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
                 >
                   {submitting ? "Saving..." : "Save & finish"}
                 </button>
