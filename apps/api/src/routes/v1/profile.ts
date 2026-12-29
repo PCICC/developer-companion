@@ -135,11 +135,41 @@ cloudinary.config({
 });
 
 const avatarSchema = z.object({
-  image: z
-    .string()
-    .startsWith("data:image/", "Please upload a valid image file.")
-    .max(2_000_000, "Image is too large. Please keep it under 1 MB."),
+  image: z.string().min(1, "Please upload an image file."),
 });
+
+const allowedAvatarMimeTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
+const maxAvatarBytes = 1024 * 1024;
+
+function parseAvatarDataUrl(value: string): { mimeType: string; imageBytes: Buffer } {
+  const match = /^data:([^;,]+);base64,([A-Za-z0-9+/=]*)$/i.exec(value);
+  if (!match) {
+    throw new AppError(422, "validation_error", "Upload a valid base64 image data URL.");
+  }
+
+  const mimeType = match[1]?.toLowerCase();
+  const base64Payload = match[2] ?? "";
+  if (!mimeType || !allowedAvatarMimeTypes.has(mimeType)) {
+    throw new AppError(422, "validation_error", "Use a PNG, JPEG, or WebP image.");
+  }
+
+  const isCanonicalBase64 =
+    base64Payload.length > 0 &&
+    /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64Payload);
+  if (!isCanonicalBase64) {
+    throw new AppError(422, "validation_error", "The image data is not valid base64.");
+  }
+
+  const imageBytes = Buffer.from(base64Payload, "base64");
+  if (imageBytes.length === 0 || imageBytes.toString("base64") !== base64Payload) {
+    throw new AppError(422, "validation_error", "The image data is not valid base64.");
+  }
+  if (imageBytes.length > maxAvatarBytes) {
+    throw new AppError(422, "validation_error", "Image is too large. Please keep it under 1 MB.");
+  }
+
+  return { mimeType, imageBytes };
+}
 
 // Upload the logged-in member's profile photo to Cloudinary.
 profileRouter.post("/avatar", requireMember, async (req, res) => {
@@ -157,12 +187,20 @@ profileRouter.post("/avatar", requireMember, async (req, res) => {
     );
   }
 
-  const uploaded = await cloudinary.uploader.upload(parsed.data.image, {
-    folder: "pcic/avatars",
-    public_id: memberId,
-    overwrite: true,
-    resource_type: "image",
-  });
+  const { mimeType, imageBytes } = parseAvatarDataUrl(parsed.data.image);
+  const cloudinaryDataUrl = `data:${mimeType};base64,${imageBytes.toString("base64")}`;
+
+  let uploaded: { secure_url: string };
+  try {
+    uploaded = await cloudinary.uploader.upload(cloudinaryDataUrl, {
+      folder: "pcic/avatars",
+      public_id: memberId,
+      overwrite: true,
+      resource_type: "image",
+    });
+  } catch {
+    throw new AppError(502, "avatar_upload_failed", "Could not upload your profile photo.");
+  }
 
   const { error } = await admin
     .from("members")

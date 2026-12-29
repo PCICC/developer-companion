@@ -10,6 +10,8 @@ const PROFILE_KEY = "pcic-profile";
 const DOMAIN_KEY = "pcic-selected-domain";
 const TASKS_KEY = "pcic-demo-tasks-v2";
 const STEPS_KEY = "pcic-task-steps-done";
+const ALLOWED_AVATAR_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const MAX_AVATAR_BYTES = 1024 * 1024;
 
 interface Profile {
   name: string;
@@ -251,13 +253,13 @@ export default function ProfilePage() {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
-      setMessage("Please select an image file.");
+    if (!ALLOWED_AVATAR_TYPES.has(file.type.toLowerCase())) {
+      setMessage("Please select a PNG, JPEG, or WebP image.");
       event.target.value = "";
       return;
     }
 
-    if (file.size > 1024 * 1024) {
+    if (file.size > MAX_AVATAR_BYTES) {
       setMessage("Please choose an image smaller than 1 MB.");
       event.target.value = "";
       return;
@@ -286,9 +288,27 @@ export default function ProfilePage() {
         body: JSON.stringify({ image: dataUrl }),
       });
 
-      const result = await response.json();
+      const rawBody = await response.text();
+      let result: Record<string, unknown> = {};
+      try {
+        const parsed: unknown = rawBody ? JSON.parse(rawBody) : {};
+        if (parsed && typeof parsed === "object") {
+          result = parsed as Record<string, unknown>;
+        }
+      } catch {
+        throw new Error(`Could not upload the photo (HTTP ${response.status}).`);
+      }
+
       if (!response.ok) {
-        throw new Error(result.message ?? "Could not upload the photo.");
+        throw new Error(
+          typeof result.message === "string"
+            ? result.message
+            : `Could not upload the photo (HTTP ${response.status}).`,
+        );
+      }
+
+      if (typeof result.avatarUrl !== "string" || !result.avatarUrl) {
+        throw new Error("The upload response did not include a photo URL.");
       }
 
       const nextProfile = { ...profile, photo: result.avatarUrl };
@@ -404,7 +424,7 @@ export default function ProfilePage() {
                 <input
                   ref={fileInput}
                   type="file"
-                  accept="image/*"
+                  accept="image/png,image/jpeg,image/webp"
                   onChange={handlePhoto}
                   className="hidden"
                 />
