@@ -66,6 +66,15 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const bioInput = useRef<HTMLTextAreaElement>(null);
+  const pendingBioFocus = useRef(false);
+
+  useEffect(() => {
+    if (!isEditing || !pendingBioFocus.current || !bioInput.current) return;
+
+    pendingBioFocus.current = false;
+    bioInput.current.scrollIntoView({ behavior: "smooth", block: "center" });
+    bioInput.current.focus();
+  }, [isEditing]);
 
   useEffect(() => {
     let cancelled = false;
@@ -612,29 +621,28 @@ export default function ProfilePage() {
           </Card>
         )}
 
-        <section className="space-y-2 border-b border-border pb-6">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-mono text-base font-semibold tracking-tight">About</h2>
-            <button
-              type="button"
-              onClick={() => {
-                setIsEditing(true);
-                requestAnimationFrame(() => {
-                  bioInput.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-                  bioInput.current?.focus();
-                });
-              }}
-              aria-label="Edit about"
-              className="text-xs font-medium text-muted-foreground hover:text-primary"
-            >
-              ✎ Edit
-            </button>
-          </div>
-          <p className="max-w-2xl text-sm leading-relaxed text-foreground/90">
-            {profile.bio.trim() ||
-              `A ${profile.year || "3rd year"} ${profile.program || "Computer Science"} builder in ${domain}.`}
-          </p>
-        </section>
+        {!isEditing && (
+          <section className="space-y-2 border-b border-border pb-6">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-mono text-base font-semibold tracking-tight">About</h2>
+              <button
+                type="button"
+                onClick={() => {
+                  pendingBioFocus.current = true;
+                  setIsEditing(true);
+                }}
+                aria-label="Edit about"
+                className="text-xs font-medium text-muted-foreground hover:text-primary"
+              >
+                ✎ Edit
+              </button>
+            </div>
+            <p className="max-w-2xl text-sm leading-relaxed text-foreground/90">
+              {profile.bio.trim() ||
+                `A ${profile.year || "3rd year"} ${profile.program || "Computer Science"} builder in ${domain}.`}
+            </p>
+          </section>
+        )}
       </div>
     </AppShell>
   );
