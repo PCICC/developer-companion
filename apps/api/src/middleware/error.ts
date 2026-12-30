@@ -5,18 +5,21 @@ export class AppError extends Error {
   readonly status: number;
   readonly code: string;
   readonly fieldErrors?: Record<string, string[]>;
+  readonly details?: string;
 
   constructor(
     status: number,
     code: string,
     message: string,
     fieldErrors?: Record<string, string[]>,
+    details?: string,
   ) {
     super(message);
     this.name = "AppError";
     this.status = status;
     this.code = code;
     this.fieldErrors = fieldErrors;
+    this.details = details;
   }
 }
 
@@ -39,5 +42,6 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     message,
     requestId: String(req.id),
     ...(err instanceof AppError && err.fieldErrors ? { fieldErrors: err.fieldErrors } : {}),
+    ...(err instanceof AppError && err.details ? { details: err.details } : {}),
   });
 };

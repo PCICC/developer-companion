@@ -42,6 +42,10 @@ export default function ApplicationStatusPage() {
         const result = await response.json();
 
         if (!response.ok) {
+          if (response.status === 404 && result.code === "application_not_found") {
+            router.replace("/onboarding");
+            return;
+          }
           setError(result.message ?? "Could not retrieve your application status.");
           return;
         }

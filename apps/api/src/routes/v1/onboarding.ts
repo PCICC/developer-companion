@@ -164,7 +164,7 @@ onboardingRouter.patch("/skill-level", validateBody(SaveSkillLevelSchema), async
 // Save profile information and complete onboarding.
 onboardingRouter.patch("/profile", validateBody(SaveProfileSchema), async (req, res) => {
   const memberId = getMemberId(req);
-  const { displayName, avatarId } = SaveProfileSchema.parse(req.body);
+  const { displayName, avatarId, githubUrl } = SaveProfileSchema.parse(req.body);
 
   const { data: member, error: memberError } = await admin
     .from("members")
@@ -196,13 +196,20 @@ onboardingRouter.patch("/profile", validateBody(SaveProfileSchema), async (req, 
     .update({
       display_name: displayName,
       avatar_url: avatarId,
+      github_url: githubUrl,
       onboarding_step: 4,
       onboarded_at: member.onboarded_at ?? new Date().toISOString(),
     })
     .eq("id", memberId);
 
   if (error) {
-    throw new AppError(500, "profile_save_failed", "Could not complete your profile.");
+    throw new AppError(
+      500,
+      "profile_save_failed",
+      "Could not complete your profile.",
+      undefined,
+      error.message,
+    );
   }
 
   res.json({

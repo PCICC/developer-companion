@@ -16,24 +16,6 @@ import {
 } from "@pcic/ui";
 import { createClient } from "../../lib/supabase/client";
 
-const DOMAINS = [
-  {
-    slug: "code_crafters",
-    name: "Code Crafters",
-    description: "Web and mobile application engineering",
-  },
-  {
-    slug: "cyber_security",
-    name: "Cyber Security",
-    description: "Security fundamentals, tooling, defensive practice",
-  },
-  {
-    slug: "data_science",
-    name: "Data Science",
-    description: "Data analysis, machine learning & visualisation",
-  },
-] as const;
-
 type Step = "form" | "code";
 
 export default function SignUpPage() {
@@ -44,7 +26,6 @@ export default function SignUpPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [studentId, setStudentId] = useState("");
-  const [domain, setDomain] = useState<string>("code_crafters");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [token, setToken] = useState("");
@@ -101,12 +82,6 @@ export default function SignUpPage() {
       if (!response.ok) {
         setErrorMessage(body.message ?? "Something went wrong. Please try again.");
         return;
-      }
-
-      try {
-        localStorage.setItem("pcic-selected-domain", domain);
-      } catch {
-        // Ignore localStorage write errors.
       }
 
       setEmail(normalizedEmail);
@@ -301,24 +276,6 @@ export default function SignUpPage() {
                         onChange={(e) => setStudentId(e.target.value)}
                         disabled={loading}
                       />
-                    </div>
-
-                    <div>
-                      <Label htmlFor="domain">Choose your learning domain</Label>
-                      <select
-                        id="domain"
-                        name="domain"
-                        value={domain}
-                        onChange={(e) => setDomain(e.target.value)}
-                        disabled={loading}
-                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
-                      >
-                        {DOMAINS.map((item) => (
-                          <option key={item.slug} value={item.slug}>
-                            {item.name} — {item.description}
-                          </option>
-                        ))}
-                      </select>
                     </div>
 
                     <div>

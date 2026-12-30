@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -20,6 +20,7 @@ import {
 } from "@pcic/ui";
 import { useAuth } from "../lib/auth/auth-context";
 import { createClient } from "@/lib/supabase/client";
+import { OnboardingModal } from "@/components/onboarding/onboarding-modal";
 
 export default function HomePage() {
   const router = useRouter();
@@ -29,6 +30,7 @@ export default function HomePage() {
 
   const [checkingAccess, setCheckingAccess] = useState(true);
   const [authorized, setAuthorized] = useState(false);
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,7 +69,19 @@ export default function HomePage() {
         };
 
         if (result.status === "approved") {
-          if (!cancelled) setAuthorized(true);
+          const onboardingResponse = await fetch(
+            `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api/v1/onboarding`,
+            { headers: { Authorization: `Bearer ${accessToken}` } },
+          );
+          if (onboardingResponse.ok) {
+            const onboarding = (await onboardingResponse.json()) as { completed?: boolean };
+            if (!cancelled) {
+              setAuthorized(true);
+              setNeedsOnboarding(!onboarding.completed);
+            }
+          } else if (!cancelled) {
+            setAuthorized(true);
+          }
         } else {
           router.replace("/application-status");
         }
@@ -229,7 +243,7 @@ export default function HomePage() {
               href="/profile"
               className="text-xs font-semibold text-primary underline-offset-4 hover:underline"
             >
-              View all badges →
+              View all badges â†’
             </a>
           </CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-3">
@@ -239,6 +253,7 @@ export default function HomePage() {
           </CardContent>
         </Card>
       </div>
+      {needsOnboarding && <OnboardingModal onComplete={() => setNeedsOnboarding(false)} />}
     </AppShell>
   );
 }
