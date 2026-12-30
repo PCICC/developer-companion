@@ -14,6 +14,7 @@ function LoginForm() {
     requestedNext.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : "/";
   const callbackError = searchParams.get("error");
 
+  const [role, setRole] = useState<"member" | "mentor">("member");
   const [mode, setMode] = useState<"password" | "otp">("password");
   const [otpStep, setOtpStep] = useState<"request" | "verify">("request");
   const [email, setEmail] = useState("");
@@ -68,6 +69,44 @@ function LoginForm() {
     router.refresh();
   }
 
+  async function verifyMentorAndRoute(accessToken: string) {
+    try {
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api/v1/auth/me`,
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          cache: "no-store",
+        },
+      );
+
+      if (response.status === 401) {
+        setErrorMessage("Your session has expired. Please sign in again.");
+        return;
+      }
+      if (response.status === 403) {
+        setErrorMessage(
+          "Mentor access is not active for this account. Contact PCIC support if you believe this is an error.",
+        );
+        return;
+      }
+      if (!response.ok) {
+        setErrorMessage("Could not verify your mentor access. Please try again.");
+        return;
+      }
+
+      const result = (await response.json()) as { role?: string };
+      if (result.role !== "mentor") {
+        setErrorMessage("This account does not have Mentor access. Choose Member to sign in.");
+        return;
+      }
+
+      router.replace("/mentor");
+      router.refresh();
+    } catch {
+      setErrorMessage("Could not reach the server. Check your connection and try again.");
+    }
+  }
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     resetMessages();
@@ -105,7 +144,11 @@ function LoginForm() {
           return;
         }
 
-        await routeAfterLogin(accessToken);
+        if (role === "mentor") {
+          await verifyMentorAndRoute(accessToken);
+        } else {
+          await routeAfterLogin(accessToken);
+        }
       } else if (otpStep === "request") {
         // Send a 6-digit code. shouldCreateUser: false keeps sign-in from
         // creating brand-new accounts (that's what /signup is for).
@@ -159,32 +202,69 @@ function LoginForm() {
       <div className="h-1.5 w-full rounded-t-[inherit] bg-primary" />
 
       <CardContent className="p-7">
-        <h2 className="font-heading text-2xl font-semibold text-foreground">Welcome back</h2>
+        <h2 className="font-heading text-2xl font-semibold text-foreground">
+          {role === "mentor" ? "Mentor sign in" : "Welcome back"}
+        </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Sign in to track your milestones, submit work, and earn XP.
+          {role === "mentor"
+            ? "Sign in to open your PCIC mentor workspace."
+            : "Sign in to track your milestones, submit work, and earn XP."}
         </p>
 
-        <div className="mt-6 grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1">
-          {(["password", "otp"] as const).map((m) => (
+        <div
+          className="mt-6 grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1"
+          role="tablist"
+          aria-label="Account type"
+        >
+          {(["member", "mentor"] as const).map((selectedRole) => (
             <button
-              key={m}
+              key={selectedRole}
               type="button"
+              role="tab"
+              aria-selected={role === selectedRole}
+              disabled={loading}
               onClick={() => {
-                setMode(m);
+                setRole(selectedRole);
+                setMode("password");
                 setOtpStep("request");
+                setPassword("");
                 setToken("");
                 resetMessages();
               }}
-              className={`rounded-lg py-2 text-sm font-semibold transition-all ${
-                mode === m
+              className={`rounded-lg py-2 text-sm font-semibold capitalize transition-all ${
+                role === selectedRole
                   ? "bg-card text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              {m === "password" ? "Password" : "Email Code"}
+              {selectedRole}
             </button>
           ))}
         </div>
+
+        {role === "member" && (
+          <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1">
+            {(["password", "otp"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  setMode(m);
+                  setOtpStep("request");
+                  setToken("");
+                  resetMessages();
+                }}
+                className={`rounded-lg py-2 text-sm font-semibold transition-all ${
+                  mode === m
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {m === "password" ? "Password" : "Email Code"}
+              </button>
+            ))}
+          </div>
+        )}
 
         {errorMessage && (
           <div className="mt-4">
@@ -209,11 +289,11 @@ function LoginForm() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              disabled={loading || (mode === "otp" && otpStep === "verify")}
+              disabled={loading || (role === "member" && mode === "otp" && otpStep === "verify")}
             />
           </div>
 
-          {mode === "password" && (
+          {(role === "mentor" || mode === "password") && (
             <div>
               <div className="flex items-center justify-between">
                 <Label htmlFor="password">Password</Label>
@@ -237,7 +317,7 @@ function LoginForm() {
             </div>
           )}
 
-          {mode === "otp" && otpStep === "verify" && (
+          {role === "member" && mode === "otp" && otpStep === "verify" && (
             <div>
               <Label htmlFor="token">Verification code</Label>
               <Input
@@ -259,18 +339,21 @@ function LoginForm() {
           <Button
             type="submit"
             className="mt-2 w-full"
-            disabled={loading || (mode === "otp" && otpStep === "verify" && token.length !== 6)}
+            disabled={
+              loading ||
+              (role === "member" && mode === "otp" && otpStep === "verify" && token.length !== 6)
+            }
           >
             {loading
               ? "Signing in…"
-              : mode === "password"
+              : role === "mentor" || mode === "password"
                 ? "Sign In"
                 : otpStep === "request"
                   ? "Send Code"
                   : "Verify and Sign In"}
           </Button>
 
-          {mode === "otp" && otpStep === "verify" && (
+          {role === "member" && mode === "otp" && otpStep === "verify" && (
             <Button
               type="button"
               variant="alt"
@@ -287,15 +370,17 @@ function LoginForm() {
           )}
         </form>
 
-        <div className="mt-6 border-t border-border pt-5 text-center text-sm text-muted-foreground">
-          New to PCIC?{" "}
-          <Link
-            href="/signup"
-            className="font-bold text-foreground underline underline-offset-4 hover:text-primary"
-          >
-            Apply for membership
-          </Link>
-        </div>
+        {role === "member" && (
+          <div className="mt-6 border-t border-border pt-5 text-center text-sm text-muted-foreground">
+            New to PCIC?{" "}
+            <Link
+              href="/signup"
+              className="font-bold text-foreground underline underline-offset-4 hover:text-primary"
+            >
+              Apply for membership
+            </Link>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
