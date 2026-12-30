@@ -3,6 +3,7 @@
 import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Eye, EyeOff } from "lucide-react";
 import { Button, Card, CardContent, FieldError, Input, Label } from "@pcic/ui";
 import { createClient } from "../../lib/supabase/client";
 
@@ -15,25 +16,21 @@ function LoginForm() {
   const callbackError = searchParams.get("error");
 
   const [role, setRole] = useState<"member" | "mentor">("member");
-  const [mode, setMode] = useState<"password" | "otp">("password");
-  const [otpStep, setOtpStep] = useState<"request" | "verify">("request");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [token, setToken] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState(
     callbackError ? "Authentication failed. Please try again." : "",
   );
-  const [successMessage, setSuccessMessage] = useState("");
 
   const supabase = createClient();
 
   function resetMessages() {
     setErrorMessage("");
-    setSuccessMessage("");
   }
 
-  // Once a session exists (password or OTP), route by PCIC eligibility status.
+  // Once a session exists, route by PCIC eligibility status.
   async function routeAfterLogin(accessToken: string) {
     const response = await fetch(
       `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api/v1/eligibility/status`,
@@ -120,74 +117,32 @@ function LoginForm() {
         return;
       }
 
-      if (mode === "password") {
-        if (!password) {
-          setErrorMessage("Please enter your password.");
-          return;
-        }
+      if (!password) {
+        setErrorMessage("Please enter your password.");
+        return;
+      }
 
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: normalizedEmail,
-          password,
-        });
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: normalizedEmail,
+        password,
+      });
 
-        if (error) {
-          setErrorMessage("Email or password is incorrect. Please try again.");
-          return;
-        }
+      if (error) {
+        setErrorMessage("Email or password is incorrect. Please try again.");
+        return;
+      }
 
-        const accessToken = data.session?.access_token;
+      const accessToken = data.session?.access_token;
 
-        if (!accessToken) {
-          setErrorMessage("Your login session could not be retrieved.");
-          await supabase.auth.signOut();
-          return;
-        }
+      if (!accessToken) {
+        setErrorMessage("Your login session could not be retrieved.");
+        await supabase.auth.signOut();
+        return;
+      }
 
-        if (role === "mentor") {
-          await verifyMentorAndRoute(accessToken);
-        } else {
-          await routeAfterLogin(accessToken);
-        }
-      } else if (otpStep === "request") {
-        // Send a 6-digit code. shouldCreateUser: false keeps sign-in from
-        // creating brand-new accounts (that's what /signup is for).
-        const { error } = await supabase.auth.signInWithOtp({
-          email: normalizedEmail,
-          options: {
-            shouldCreateUser: false,
-          },
-        });
-
-        if (error) {
-          setErrorMessage("Could not send a code. Check the email address and try again.");
-          return;
-        }
-
-        setEmail(normalizedEmail);
-        setToken("");
-        setOtpStep("verify");
-        setSuccessMessage("We sent a 6-digit code to your email.");
+      if (role === "mentor") {
+        await verifyMentorAndRoute(accessToken);
       } else {
-        const { data, error } = await supabase.auth.verifyOtp({
-          email: normalizedEmail,
-          token,
-          type: "email",
-        });
-
-        if (error) {
-          setErrorMessage("That code is wrong or has expired. Check it or request a new one.");
-          return;
-        }
-
-        const accessToken = data.session?.access_token;
-
-        if (!accessToken) {
-          setErrorMessage("Your login session could not be retrieved.");
-          await supabase.auth.signOut();
-          return;
-        }
-
         await routeAfterLogin(accessToken);
       }
     } catch {
@@ -225,10 +180,8 @@ function LoginForm() {
               disabled={loading}
               onClick={() => {
                 setRole(selectedRole);
-                setMode("password");
-                setOtpStep("request");
                 setPassword("");
-                setToken("");
+                setShowPassword(false);
                 resetMessages();
               }}
               className={`rounded-lg py-2 text-sm font-semibold capitalize transition-all ${
@@ -242,39 +195,9 @@ function LoginForm() {
           ))}
         </div>
 
-        {role === "member" && (
-          <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1">
-            {(["password", "otp"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => {
-                  setMode(m);
-                  setOtpStep("request");
-                  setToken("");
-                  resetMessages();
-                }}
-                className={`rounded-lg py-2 text-sm font-semibold transition-all ${
-                  mode === m
-                    ? "bg-card text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {m === "password" ? "Password" : "Email Code"}
-              </button>
-            ))}
-          </div>
-        )}
-
         {errorMessage && (
           <div className="mt-4">
             <FieldError>{errorMessage}</FieldError>
-          </div>
-        )}
-
-        {successMessage && (
-          <div className="mt-4 rounded-xl border border-primary/40 bg-primary/10 p-4 text-center text-sm font-semibold text-foreground">
-            {successMessage}
           </div>
         )}
 
@@ -289,85 +212,53 @@ function LoginForm() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              disabled={loading || (role === "member" && mode === "otp" && otpStep === "verify")}
+              disabled={loading}
             />
           </div>
 
-          {(role === "mentor" || mode === "password") && (
-            <div>
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password">Password</Label>
-                <Link
-                  href="/forgot-password"
-                  className="text-xs font-semibold text-muted-foreground transition hover:text-primary"
-                >
-                  Forgot password?
-                </Link>
-              </div>
+          <div>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="password">Password</Label>
+              <Link
+                href="/forgot-password"
+                className="text-xs font-semibold text-muted-foreground transition hover:text-primary"
+              >
+                Forgot password?
+              </Link>
+            </div>
+            <div className="relative mt-2">
               <Input
                 id="password"
-                type="password"
+                type={showPassword ? "text" : "password"}
                 placeholder="••••••••"
                 autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={loading}
+                className="mt-0 pr-11"
               />
-            </div>
-          )}
-
-          {role === "member" && mode === "otp" && otpStep === "verify" && (
-            <div>
-              <Label htmlFor="token">Verification code</Label>
-              <Input
-                id="token"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                placeholder="000000"
-                required
-                value={token}
-                onChange={(e) => setToken(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              <button
+                type="button"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                aria-controls="password"
                 disabled={loading}
-              />
+                onClick={() => setShowPassword((visible) => !visible)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {showPassword ? (
+                  <EyeOff aria-hidden="true" size={18} />
+                ) : (
+                  <Eye aria-hidden="true" size={18} />
+                )}
+              </button>
             </div>
-          )}
+          </div>
 
-          <Button
-            type="submit"
-            className="mt-2 w-full"
-            disabled={
-              loading ||
-              (role === "member" && mode === "otp" && otpStep === "verify" && token.length !== 6)
-            }
-          >
-            {loading
-              ? "Signing in…"
-              : role === "mentor" || mode === "password"
-                ? "Sign In"
-                : otpStep === "request"
-                  ? "Send Code"
-                  : "Verify and Sign In"}
+          <Button type="submit" className="mt-2 w-full" disabled={loading}>
+            {loading ? "Signing in…" : "Sign In"}
           </Button>
-
-          {role === "member" && mode === "otp" && otpStep === "verify" && (
-            <Button
-              type="button"
-              variant="alt"
-              className="w-full"
-              disabled={loading}
-              onClick={() => {
-                setOtpStep("request");
-                setToken("");
-                resetMessages();
-              }}
-            >
-              Use a different email
-            </Button>
-          )}
         </form>
 
         {role === "member" && (
@@ -390,7 +281,7 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <header className="border-b border-border bg-card px-6 py-4">
-        <Link href="/" className="inline-flex items-center gap-3">
+        <div className="inline-flex items-center gap-3">
           <span className="grid size-9 place-items-center rounded-xl bg-hero font-heading text-lg font-bold text-white">
             P
           </span>
@@ -400,18 +291,11 @@ export default function LoginPage() {
               Developer Companion
             </span>
           </div>
-        </Link>
+        </div>
       </header>
 
       <main className="flex flex-1 items-center justify-center px-4 py-16">
         <div className="w-full max-w-[440px]">
-          <Link
-            href="/"
-            className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground transition hover:text-foreground"
-          >
-            ← Back to dashboard
-          </Link>
-
           <Suspense
             fallback={
               <Card className="border border-border p-8 text-center text-sm text-muted-foreground shadow-md">
