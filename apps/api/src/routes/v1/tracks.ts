@@ -1,455 +1,198 @@
-import { randomUUID } from "node:crypto";
 import { Router } from "express";
-import {
-  CreateMilestoneSchema,
-  CreateTrackSchema,
-  RenameMilestoneSchema,
-  ReorderMilestonesSchema,
-} from "@pcic/shared";
+
 import { admin } from "../../lib/supabase";
 import { AppError } from "../../middleware/error";
 import { requireMember } from "../../middleware/requireMember";
-import { validateBody } from "../../middleware/validate";
 
 export const tracksRouter: Router = Router();
 
-function getParam(value: string | string[] | undefined): string {
-  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-}
+// Get published learning tracks for the logged-in member.
+tracksRouter.get("/", requireMember, async (req, res) => {
+  const memberId = req.member?.id;
 
-async function assertCanManageTrack(
-  trackId: string,
-  memberId: string,
-  role: string | undefined,
-  actionLabel: string,
-): Promise<{ id: string; domain_id: string }> {
+  if (!memberId) {
+    throw new AppError(401, "unauthenticated", "Please log in.");
+  }
+
+  // Confirm that the member's account is active.
+  const { data: member, error: memberError } = await admin
+    .from("members")
+    .select("status")
+    .eq("id", memberId)
+    .maybeSingle();
+
+  if (memberError) {
+    throw new AppError(500, "member_check_failed", "Could not verify your account.");
+  }
+
+  if (!member || member.status !== "active") {
+    throw new AppError(403, "inactive_member", "Only active members can browse tracks.");
+  }
+
+  // Retrieve published tracks and their associated domains.
+  const { data, error } = await admin
+    .from("tracks")
+    .select(
+      `
+      id,
+      slug,
+      title,
+      summary,
+      difficulty,
+      estimated_weeks,
+      domains (
+        slug,
+        name
+      )
+    `,
+    )
+    .eq("status", "published")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    throw new AppError(500, "tracks_load_failed", "Could not load learning tracks.");
+  }
+
+  const tracks = data.map((track) => ({
+    id: track.id,
+    slug: track.slug,
+    title: track.title,
+    summary: track.summary,
+    difficulty: track.difficulty,
+    estimatedWeeks: track.estimated_weeks,
+    domain: track.domains,
+  }));
+
+  res.status(200).json({ tracks });
+});
+
+// Get the logged-in member's track enrollments.
+tracksRouter.get("/enrollments", requireMember, async (req, res) => {
+  const memberId = req.member?.id;
+
+  if (!memberId) {
+    throw new AppError(401, "unauthenticated", "Please log in.");
+  }
+
+  const { data, error } = await admin
+    .from("enrollments")
+    .select("id, track_id, status, enrolled_at, completed_at")
+    .eq("member_id", memberId)
+    .order("enrolled_at", { ascending: false });
+
+  if (error) {
+    throw new AppError(500, "enrollments_load_failed", "Could not load your enrollments.");
+  }
+
+  const enrollments = data.map((row) => ({
+    id: row.id,
+    trackId: row.track_id,
+    status: row.status,
+    enrolledAt: row.enrolled_at,
+    completedAt: row.completed_at,
+  }));
+
+  res.status(200).json({ enrollments });
+});
+
+// Enrol the logged-in active member in a published track (max 2 active tracks).
+tracksRouter.post("/:trackId/enrol", requireMember, async (req, res) => {
+  const memberId = req.member?.id;
+  const { trackId } = req.params;
+
+  if (!memberId) {
+    throw new AppError(401, "unauthenticated", "Please log in.");
+  }
+
+  const { data: member, error: memberError } = await admin
+    .from("members")
+    .select("status")
+    .eq("id", memberId)
+    .maybeSingle();
+
+  if (memberError) {
+    throw new AppError(500, "member_check_failed", "Could not verify your account.");
+  }
+
+  if (!member || member.status !== "active") {
+    throw new AppError(403, "inactive_member", "Only active members can enrol in tracks.");
+  }
+
   const { data: track, error: trackError } = await admin
     .from("tracks")
-    .select("id,domain_id")
+    .select("id, status")
     .eq("id", trackId)
     .maybeSingle();
 
-  if (trackError) throw trackError;
-
-  if (!track) {
-    throw new AppError(404, "track_not_found", "Track not found.");
+  if (trackError) {
+    throw new AppError(500, "track_lookup_failed", "Could not look up the track.");
   }
 
-  if (role === "admin") {
-    return track;
+  if (!track || track.status !== "published") {
+    throw new AppError(404, "track_not_found", "Published track not found.");
   }
 
-  if (role !== "mentor") {
-    throw new AppError(403, "forbidden", `Only mentors can ${actionLabel}.`);
-  }
-
-  const { data: membership, error: membershipError } = await admin
-    .from("member_domains")
-    .select("domain_id")
+  const { data: existing, error: existingError } = await admin
+    .from("enrollments")
+    .select("id, status")
     .eq("member_id", memberId)
-    .eq("domain_id", track.domain_id)
-    .eq("role", "mentor")
+    .eq("track_id", trackId)
     .maybeSingle();
 
-  if (membershipError) throw membershipError;
-
-  if (!membership) {
-    throw new AppError(403, "forbidden", "You cannot manage this track.");
+  if (existingError) {
+    throw new AppError(500, "enrollment_check_failed", "Could not check existing enrollment.");
   }
 
-  return track;
-}
-
-// ============================================================================
-// CREATE TRACK
-// ============================================================================
-
-tracksRouter.post("/", requireMember, validateBody(CreateTrackSchema), async (req, res) => {
-  const memberId = req.member?.id;
-  const { title, domainId, summary, difficulty } = req.body as {
-    title: string;
-    domainId: string;
-    summary: string;
-    difficulty: "beginner" | "intermediate" | "advanced";
-  };
-
-  if (!memberId) {
-    throw new AppError(401, "unauthenticated", "Sign in to create a track.");
+  if (existing?.status === "active") {
+    throw new AppError(409, "already_enrolled", "You are already enrolled in this track.");
   }
 
-  const isAdmin = req.role === "admin";
-
-  if (!isAdmin) {
-    if (req.role !== "mentor") {
-      throw new AppError(403, "forbidden", "Only mentors can create tracks.");
-    }
-
-    const { data: membership, error: membershipError } = await admin
-      .from("member_domains")
-      .select("domain_id")
-      .eq("member_id", memberId)
-      .eq("domain_id", domainId)
-      .eq("role", "mentor")
-      .maybeSingle();
-
-    if (membershipError) throw membershipError;
-
-    if (!membership) {
-      throw new AppError(403, "forbidden", "You cannot create tracks in this domain.");
-    }
+  if (existing?.status === "completed") {
+    throw new AppError(409, "already_completed", "You have already completed this track.");
   }
 
-  const slugBase =
-    title
-      .toLowerCase()
-      .normalize("NFKD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "")
-      .slice(0, 80) || "track";
+  const { count, error: countError } = await admin
+    .from("enrollments")
+    .select("id", { count: "exact", head: true })
+    .eq("member_id", memberId)
+    .eq("status", "active");
 
-  const slug = `${slugBase}-${randomUUID()}`;
-
-  const { data: track, error } = await admin
-    .from("tracks")
-    .insert({
-      slug,
-      title,
-      domain_id: domainId,
-      summary,
-      difficulty,
-      created_by: memberId,
-      status: "draft",
-    })
-    .select("id,created_by,domain_id,slug,title,summary,difficulty,status,created_at,updated_at")
-    .single();
-
-  if (error?.code === "23503") {
-    throw new AppError(422, "invalid_domain", "The selected domain does not exist.");
+  if (countError) {
+    throw new AppError(500, "enrollment_count_failed", "Could not check active track limit.");
   }
 
-  if (error || !track) {
-    throw new AppError(500, "track_create_failed", "Could not create the track.");
+  if ((count ?? 0) >= 2) {
+    throw new AppError(
+      409,
+      "max_active_tracks_reached",
+      "You can only be enrolled in up to 2 active tracks at a time.",
+    );
   }
 
-  res.status(201).json({ track });
-});
-
-// ============================================================================
-// CREATE MILESTONE
-// ============================================================================
-
-tracksRouter.post(
-  "/:trackId/milestones",
-  requireMember,
-  validateBody(CreateMilestoneSchema),
-  async (req, res) => {
-    const memberId = req.member?.id;
-    const trackId = getParam(req.params.trackId);
-
-    const { title, objectives, estimatedHours } = req.body as {
-      title: string;
-      objectives: string[];
-      estimatedHours: number;
-    };
-
-    if (!memberId) {
-      throw new AppError(401, "unauthenticated", "Sign in to add a milestone.");
-    }
-
-    await assertCanManageTrack(trackId, memberId, req.role, "add milestones");
-
-    let milestone = null;
-
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const { data: lastMilestone, error: positionError } = await admin
-        .from("milestones")
-        .select("position")
-        .eq("track_id", trackId)
-        .order("position", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (positionError) throw positionError;
-
-      const nextPosition = Number(lastMilestone?.position ?? 0) + 1;
-
-      const { data, error: insertError } = await admin
-        .from("milestones")
-        .insert({
-          track_id: trackId,
-          position: nextPosition,
-          title,
-          objectives,
-          estimated_hours: estimatedHours,
-        })
-        .select("id,track_id,position,title,objectives,estimated_hours,created_at,updated_at")
+  const { data: saved, error: saveError } = existing
+    ? await admin
+        .from("enrollments")
+        .update({ status: "active", enrolled_at: new Date().toISOString() })
+        .eq("id", existing.id)
+        .select("id, track_id, status, enrolled_at, completed_at")
+        .single()
+    : await admin
+        .from("enrollments")
+        .insert({ member_id: memberId, track_id: trackId, status: "active" })
+        .select("id, track_id, status, enrolled_at, completed_at")
         .single();
 
-      if (!insertError && data) {
-        milestone = data;
-        break;
-      }
-
-      if (insertError?.code === "23505" && attempt < 2) {
-        continue;
-      }
-
-      throw new AppError(500, "milestone_create_failed", "Could not create the milestone.");
-    }
-
-    if (!milestone) {
-      throw new AppError(500, "milestone_create_failed", "Could not create the milestone.");
-    }
-
-    res.status(201).json({ milestone });
-  },
-);
-
-// ============================================================================
-// REORDER MILESTONES
-// IMPORTANT: Keep this route before the rename route.
-// ============================================================================
-
-tracksRouter.patch(
-  "/:trackId/milestones/reorder",
-  requireMember,
-  validateBody(ReorderMilestonesSchema),
-  async (req, res) => {
-    const memberId = req.member?.id;
-    const trackId = getParam(req.params.trackId);
-
-    const { milestoneIds } = req.body as {
-      milestoneIds: string[];
-    };
-
-    if (!memberId) {
-      throw new AppError(401, "unauthenticated", "Sign in to reorder milestones.");
-    }
-
-    await assertCanManageTrack(trackId, memberId, req.role, "reorder milestones");
-
-    const { data: milestones, error: milestonesError } = await admin
-      .from("milestones")
-      .select("id")
-      .eq("track_id", trackId);
-
-    if (milestonesError) throw milestonesError;
-
-    const existingIds = new Set((milestones ?? []).map((item) => item.id));
-
-    if (
-      existingIds.size !== milestoneIds.length ||
-      new Set(milestoneIds).size !== milestoneIds.length ||
-      milestoneIds.some((id) => !existingIds.has(id))
-    ) {
-      throw new AppError(
-        422,
-        "invalid_milestone_order",
-        "Provide every milestone in this track exactly once.",
-      );
-    }
-
-    for (const [index, id] of milestoneIds.entries()) {
-      const { error: tempError } = await admin
-        .from("milestones")
-        .update({ position: -(index + 1) })
-        .eq("id", id)
-        .eq("track_id", trackId);
-
-      if (tempError) {
-        throw new AppError(500, "milestone_reorder_failed", "Could not reorder milestones.");
-      }
-    }
-
-    for (const [index, id] of milestoneIds.entries()) {
-      const { error: updateError } = await admin
-        .from("milestones")
-        .update({ position: index + 1 })
-        .eq("id", id)
-        .eq("track_id", trackId);
-
-      if (updateError) {
-        throw new AppError(500, "milestone_reorder_failed", "Could not reorder milestones.");
-      }
-    }
-
-    res.status(200).json({
-      message: "Milestones reordered successfully.",
-      milestoneIds,
-    });
-  },
-);
-
-// ============================================================================
-// RENAME MILESTONE
-// ============================================================================
-
-tracksRouter.patch(
-  "/:trackId/milestones/:milestoneId",
-  requireMember,
-  validateBody(RenameMilestoneSchema),
-  async (req, res) => {
-    const memberId = req.member?.id;
-    const trackId = getParam(req.params.trackId);
-    const milestoneId = getParam(req.params.milestoneId);
-    const { title } = req.body as { title: string };
-
-    if (!memberId) {
-      throw new AppError(401, "unauthenticated", "Sign in to rename a milestone.");
-    }
-
-    await assertCanManageTrack(trackId, memberId, req.role, "rename milestones");
-
-    const { data: milestone, error: updateError } = await admin
-      .from("milestones")
-      .update({ title })
-      .eq("id", milestoneId)
-      .eq("track_id", trackId)
-      .select("id,track_id,position,title,objectives,estimated_hours,updated_at")
-      .maybeSingle();
-
-    if (updateError) throw updateError;
-
-    if (!milestone) {
-      throw new AppError(404, "milestone_not_found", "Milestone not found.");
-    }
-
-    res.status(200).json({ milestone });
-  },
-);
-
-// ============================================================================
-// DELETE MILESTONE
-// ============================================================================
-
-tracksRouter.delete("/:trackId/milestones/:milestoneId", requireMember, async (req, res) => {
-  const memberId = req.member?.id;
-  const trackId = getParam(req.params.trackId);
-  const milestoneId = getParam(req.params.milestoneId);
-
-  if (!memberId) {
-    throw new AppError(401, "unauthenticated", "Sign in to delete a milestone.");
+  if (saveError || !saved) {
+    throw new AppError(500, "enrol_failed", "Could not enrol in track.");
   }
 
-  await assertCanManageTrack(trackId, memberId, req.role, "delete milestones");
-
-  const { data: milestone, error: milestoneError } = await admin
-    .from("milestones")
-    .select("id")
-    .eq("id", milestoneId)
-    .eq("track_id", trackId)
-    .maybeSingle();
-
-  if (milestoneError) throw milestoneError;
-
-  if (!milestone) {
-    throw new AppError(404, "milestone_not_found", "Milestone not found.");
-  }
-
-  const { data: progress, error: progressError } = await admin
-    .from("milestone_progress")
-    .select("milestone_id")
-    .eq("milestone_id", milestoneId)
-    .limit(1);
-
-  if (progressError) throw progressError;
-
-  if (progress && progress.length > 0) {
-    throw new AppError(
-      409,
-      "milestone_has_progress",
-      "Cannot delete a milestone that has member progress.",
-    );
-  }
-
-  const { data: projects, error: projectError } = await admin
-    .from("projects")
-    .select("id")
-    .eq("milestone_id", milestoneId)
-    .limit(1);
-
-  if (projectError) throw projectError;
-
-  if (projects && projects.length > 0) {
-    throw new AppError(
-      409,
-      "milestone_has_project",
-      "Cannot delete a milestone that has a project brief.",
-    );
-  }
-
-  const { data: deletedMilestone, error: deleteError } = await admin
-    .from("milestones")
-    .delete()
-    .eq("id", milestoneId)
-    .eq("track_id", trackId)
-    .select("id")
-    .maybeSingle();
-
-  if (deleteError) throw deleteError;
-
-  if (!deletedMilestone) {
-    throw new AppError(404, "milestone_not_found", "Milestone not found.");
-  }
-
-  res.status(200).json({
-    message: "Milestone deleted successfully.",
-    milestoneId,
-  });
-});
-
-// ============================================================================
-// PUBLISH TRACK
-// ============================================================================
-
-tracksRouter.post("/:trackId/publish", requireMember, async (req, res) => {
-  const memberId = req.member?.id;
-  const trackId = getParam(req.params.trackId);
-
-  if (!memberId) {
-    throw new AppError(401, "unauthenticated", "Sign in to publish a track.");
-  }
-
-  if (req.role !== "mentor" && req.role !== "admin") {
-    throw new AppError(403, "forbidden", "Only mentors can publish tracks.");
-  }
-
-  const { data: track, error } = await admin.rpc("publish_track", {
-    p_track: trackId,
-    p_actor: memberId,
-  });
-
-  if (error) {
-    if (error.code === "P0002") {
-      throw new AppError(404, "track_not_found", "Track not found.");
-    }
-
-    if (error.code === "42501") {
-      throw new AppError(403, "forbidden", "You cannot publish this track.");
-    }
-
-    if (error.code === "55000") {
-      throw new AppError(409, "track_not_draft", "Only draft tracks can be published.");
-    }
-
-    if (error.code === "22023") {
-      throw new AppError(422, "track_not_ready", error.message);
-    }
-
-    if (error.code === "22P02") {
-      throw new AppError(422, "invalid_track_id", "Provide a valid track ID.");
-    }
-
-    throw new AppError(500, "track_publish_failed", "Could not publish the track.");
-  }
-
-  if (!track) {
-    throw new AppError(500, "track_publish_failed", "The track was not returned.");
-  }
-
-  res.status(200).json({
-    message: "Track published successfully.",
-    track,
+  res.status(201).json({
+    enrollment: {
+      id: saved.id,
+      trackId: saved.track_id,
+      status: saved.status,
+      enrolledAt: saved.enrolled_at,
+      completedAt: saved.completed_at,
+    },
   });
 });
