@@ -77,22 +77,26 @@ function LoginForm() {
       );
 
       if (response.status === 401) {
+        await supabase.auth.signOut();
         setErrorMessage("Your session has expired. Please sign in again.");
         return;
       }
       if (response.status === 403) {
+        await supabase.auth.signOut();
         setErrorMessage(
           "Mentor access is not active for this account. Contact PCIC support if you believe this is an error.",
         );
         return;
       }
       if (!response.ok) {
+        await supabase.auth.signOut();
         setErrorMessage("Could not verify your mentor access. Please try again.");
         return;
       }
 
       const result = (await response.json()) as { role?: string };
       if (result.role !== "mentor") {
+        await supabase.auth.signOut();
         setErrorMessage("This account does not have Mentor access. Choose Member to sign in.");
         return;
       }
@@ -100,6 +104,7 @@ function LoginForm() {
       router.replace("/mentor");
       router.refresh();
     } catch {
+      await supabase.auth.signOut();
       setErrorMessage("Could not reach the server. Check your connection and try again.");
     }
   }
