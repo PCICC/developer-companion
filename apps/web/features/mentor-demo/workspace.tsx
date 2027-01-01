@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Sun,
 } from "lucide-react";
+import { MentorSignOutButton } from "../../components/mentor-sign-out-button";
 import { createDemoState, DEMO_DOMAINS } from "./fixtures";
 import {
   canClaim,
@@ -276,6 +277,7 @@ export function MentorDemoWorkspace() {
             >
               <RotateCcw size={18} />
             </button>
+            <MentorSignOutButton />
           </div>
         </header>
         <main className={styles.content}>
