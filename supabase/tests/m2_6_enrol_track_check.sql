@@ -121,12 +121,17 @@ update public.enrollments
  where member_id = 'f2600000-0000-4000-8000-000000000001'
    and track_id = 'f2600000-0000-4000-8000-000000000012';
 
+create temp table m26_enrol_check_outcome (ok boolean not null, detail text not null);
+
 do $$
 declare
   v_member constant uuid := 'f2600000-0000-4000-8000-000000000001';
   v_track_2 constant uuid := 'f2600000-0000-4000-8000-000000000012';
   v_track_3 constant uuid := 'f2600000-0000-4000-8000-000000000013';
-  v_connection text := format('dbname=%s user=%s', current_database(), current_user);
+  v_connection text := coalesce(
+    nullif(current_setting('pcic.dblink_conninfo', true), ''),
+    format('dbname=%s user=%s', current_database(), current_user)
+  );
   v_pid_a integer;
   v_pid_b integer;
   v_waiting integer := 0;
@@ -135,6 +140,8 @@ declare
   v_rows_b integer;
   v_active_count integer;
   v_sent integer;
+  v_connection_name text;
+  v_failure text;
 begin
   perform dblink_connect('m26_lock', v_connection);
   perform dblink_connect('m26_worker_a', v_connection);
@@ -212,7 +219,52 @@ begin
   perform dblink_disconnect('m26_worker_a');
   perform dblink_disconnect('m26_worker_b');
   perform dblink_disconnect('m26_lock');
+  insert into pg_temp.m26_enrol_check_outcome values (true, 'concurrent calls serialized at the cap');
   raise notice 'PASS: concurrent calls serialized; one got the last slot and one was capped';
+exception when others then
+  v_failure := sqlerrm;
+  foreach v_connection_name in array coalesce(dblink_get_connections(), array[]::text[]) loop
+    if v_connection_name = any(array['m26_lock', 'm26_worker_a', 'm26_worker_b']) then
+      begin
+        if dblink_is_busy(v_connection_name) = 1 then
+          perform dblink_cancel_query(v_connection_name);
+        end if;
+        perform enrolled from dblink_get_result(v_connection_name, false) as result(enrolled boolean);
+        perform enrolled from dblink_get_result(v_connection_name, false) as result(enrolled boolean);
+        if v_connection_name = 'm26_lock' then
+          perform dblink_exec(v_connection_name, 'rollback');
+        end if;
+        perform dblink_disconnect(v_connection_name);
+      exception when others then
+        begin
+          perform dblink_disconnect(v_connection_name);
+        exception when others then
+          null;
+        end;
+      end;
+    end if;
+  end loop;
+
+  delete from public.tracks
+   where id in (
+     'f2600000-0000-4000-8000-000000000011',
+     'f2600000-0000-4000-8000-000000000012',
+     'f2600000-0000-4000-8000-000000000013'
+   );
+  delete from auth.users where id = 'f2600000-0000-4000-8000-000000000001';
+  insert into pg_temp.m26_enrol_check_outcome values (false, v_failure);
+  raise notice 'FAIL: dblink concurrency check: %', v_failure;
+end;
+$$;
+
+do $$
+declare
+  v_outcome pg_temp.m26_enrol_check_outcome%rowtype;
+begin
+  select * into v_outcome from pg_temp.m26_enrol_check_outcome;
+  if not v_outcome.ok then
+    raise exception 'FAIL: dblink concurrency check: %', v_outcome.detail;
+  end if;
 end;
 $$;
 
