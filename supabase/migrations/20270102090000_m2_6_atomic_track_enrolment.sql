@@ -4,7 +4,7 @@ create or replace function public.enrol_track(p_member_id uuid, p_track_id uuid)
 returns public.enrollments
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog
 as $$
 declare
   v_enrollment public.enrollments%rowtype;
