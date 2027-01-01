@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { Card, CardContent, PageHeader } from "@pcic/ui";
 import { MentorAccessError } from "../../components/mentor-access-error";
+import { MentorSignOutButton } from "../../components/mentor-sign-out-button";
 import { requireMentorAccess } from "../../lib/auth/require-mentor";
+
+export const dynamic = "force-dynamic";
 
 export default async function MentorDashboardPage() {
   const session = await requireMentorAccess("/mentor");
@@ -28,14 +31,7 @@ export default async function MentorDashboardPage() {
               </span>
             </span>
           </Link>
-          <form action="/auth/signout" method="post">
-            <button
-              type="submit"
-              className="rounded-lg border border-border px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-secondary"
-            >
-              Sign out
-            </button>
-          </form>
+          <MentorSignOutButton />
         </div>
       </header>
 
