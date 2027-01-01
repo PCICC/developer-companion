@@ -1,5 +1,22 @@
 import { z } from "zod";
 
+export const CreateTrackSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, "Enter a track title.")
+    .max(120, "Title must be 120 characters or fewer."),
+  domainId: z.string().uuid("Choose a valid domain."),
+  summary: z
+    .string()
+    .trim()
+    .min(1, "Enter a summary.")
+    .max(2000, "Summary must be 2,000 characters or fewer."),
+  difficulty: z.enum(["beginner", "intermediate", "advanced"]),
+});
+
+export type CreateTrackInput = z.infer<typeof CreateTrackSchema>;
+
 // A published learning track shown to members.
 export const TrackSchema = z.object({
   id: z.string().uuid(),
@@ -8,6 +25,8 @@ export const TrackSchema = z.object({
   summary: z.string().nullable(),
   difficulty: z.enum(["beginner", "intermediate", "advanced"]),
   estimatedWeeks: z.number().int().nullable(),
+  projectCount: z.number().int().nonnegative(),
+  totalXp: z.number().int().nonnegative(),
   domain: z.object({
     slug: z.string(),
     name: z.string(),

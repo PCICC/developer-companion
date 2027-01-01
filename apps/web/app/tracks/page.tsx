@@ -5,8 +5,34 @@ import type { Enrollment, Track } from "@pcic/shared";
 import { AppShell, Badge, Button, Card, CardContent, PageHeader } from "@pcic/ui";
 import { useAuth } from "../../lib/auth/auth-context";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const configuredApiUrl = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(
+  /\/+$/,
+  "",
+);
+const API_V1_BASE = configuredApiUrl.endsWith("/api/v1")
+  ? configuredApiUrl
+  : configuredApiUrl.endsWith("/api")
+    ? `${configuredApiUrl}/v1`
+    : `${configuredApiUrl}/api/v1`;
 const MAX_ACTIVE_TRACKS = 2;
+
+class ApiResponseError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function normalizeDomain(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+async function responseErrorMessage(response: Response) {
+  const body = (await response.json().catch(() => ({}))) as { message?: string };
+  return body.message ?? `The request failed with status ${response.status}.`;
+}
 
 const MOCK_TRACKS: Track[] = [
   {
@@ -17,6 +43,8 @@ const MOCK_TRACKS: Track[] = [
       "Build core programming fluency, algorithmic problem-solving, and practical software applications.",
     difficulty: "beginner",
     estimatedWeeks: 6,
+    projectCount: 3,
+    totalXp: 600,
     domain: { slug: "code-crafters", name: "Code Crafters" },
   },
   {
@@ -27,6 +55,8 @@ const MOCK_TRACKS: Track[] = [
       "Work with structured datasets, uncover patterns with statistics, and build clear analytical workflows.",
     difficulty: "intermediate",
     estimatedWeeks: 8,
+    projectCount: 4,
+    totalXp: 800,
     domain: { slug: "data-science", name: "Data Science" },
   },
   {
@@ -37,15 +67,20 @@ const MOCK_TRACKS: Track[] = [
       "Understand system vulnerabilities, network fundamentals, and practical security defenses.",
     difficulty: "beginner",
     estimatedWeeks: 6,
+    projectCount: 3,
+    totalXp: 600,
     domain: { slug: "cyber-security", name: "Cyber Security" },
   },
 ];
 
 export default function TracksPage() {
-  const { name, role, isAuthenticated, signOut } = useAuth();
+  const { name, role, domain, session, loading: authLoading, isAuthenticated, signOut } = useAuth();
+  const accessToken = session?.access_token;
   const [tracks, setTracks] = useState<Track[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [search, setSearch] = useState("");
+  const [selectedDomain, setSelectedDomain] = useState(domain);
+  const [allDomains, setAllDomains] = useState(false);
   const [loading, setLoading] = useState(true);
   const [enrollingId, setEnrollingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,34 +90,57 @@ export default function TracksPage() {
     let cancelled = false;
 
     async function load() {
+      if (authLoading) return;
+      if (!accessToken) {
+        setTracks([]);
+        setEnrollments([]);
+        setUsingMock(false);
+        setError("Sign in to browse and enrol in tracks.");
+        setLoading(false);
+        return;
+      }
+
       setLoading(true);
       setError(null);
+      const headers = { Authorization: `Bearer ${accessToken}` };
 
       try {
         const [tracksRes, enrollmentsRes] = await Promise.all([
-          fetch(`${API_BASE}/v1/tracks`, { credentials: "include" }),
-          fetch(`${API_BASE}/v1/tracks/enrollments`, { credentials: "include" }),
+          fetch(`${API_V1_BASE}/tracks`, { headers }),
+          fetch(`${API_V1_BASE}/tracks/enrollments`, { headers }),
         ]);
 
-        if (!tracksRes.ok) {
-          throw new Error("Could not load published tracks from API.");
+        const failedResponses = [tracksRes, enrollmentsRes].filter((response) => !response.ok);
+        const failedResponse =
+          failedResponses.find((response) => response.status >= 400 && response.status < 500) ??
+          failedResponses[0];
+        if (failedResponse) {
+          throw new ApiResponseError(
+            failedResponse.status,
+            await responseErrorMessage(failedResponse),
+          );
         }
 
         const tracksJson = (await tracksRes.json()) as { tracks?: Track[] };
-        const enrollmentsJson = enrollmentsRes.ok
-          ? ((await enrollmentsRes.json()) as { enrollments?: Enrollment[] })
-          : { enrollments: [] };
+        const enrollmentsJson = (await enrollmentsRes.json()) as { enrollments?: Enrollment[] };
 
         if (!cancelled) {
           setTracks(tracksJson.tracks ?? []);
           setEnrollments(enrollmentsJson.enrollments ?? []);
           setUsingMock(false);
         }
-      } catch {
+      } catch (cause) {
         if (!cancelled) {
-          setTracks(MOCK_TRACKS);
-          setEnrollments([]);
-          setUsingMock(true);
+          if (cause instanceof ApiResponseError && cause.status >= 400 && cause.status < 500) {
+            setTracks([]);
+            setEnrollments([]);
+            setUsingMock(false);
+            setError(cause.message);
+          } else {
+            setTracks(MOCK_TRACKS);
+            setEnrollments([]);
+            setUsingMock(true);
+          }
         }
       } finally {
         if (!cancelled) {
@@ -95,7 +153,28 @@ export default function TracksPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [accessToken, authLoading]);
+
+  const domainOptions = useMemo(
+    () => [...new Map(tracks.map((track) => [track.domain.slug, track.domain])).values()],
+    [tracks],
+  );
+
+  useEffect(() => {
+    const fallbackDomain = domainOptions[0]?.slug;
+    if (!fallbackDomain) return;
+    const requested = domain
+      ? domainOptions.find(
+          (option) =>
+            normalizeDomain(option.slug) === normalizeDomain(domain) ||
+            normalizeDomain(option.name) === normalizeDomain(domain),
+        )
+      : undefined;
+    setSelectedDomain((current) => {
+      const currentOption = domainOptions.find((option) => option.slug === current);
+      return requested?.slug ?? currentOption?.slug ?? fallbackDomain;
+    });
+  }, [domain, domainOptions]);
 
   const activeEnrollments = useMemo(
     () => enrollments.filter((e) => e.status === "active"),
@@ -111,16 +190,16 @@ export default function TracksPage() {
 
   const filteredTracks = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return tracks;
-
     return tracks.filter(
       (track) =>
-        track.title.toLowerCase().includes(query) ||
-        track.domain.name.toLowerCase().includes(query) ||
-        track.difficulty.toLowerCase().includes(query) ||
-        (track.summary ?? "").toLowerCase().includes(query),
+        (allDomains || track.domain.slug === selectedDomain) &&
+        (!query ||
+          track.title.toLowerCase().includes(query) ||
+          track.domain.name.toLowerCase().includes(query) ||
+          track.difficulty.toLowerCase().includes(query) ||
+          (track.summary ?? "").toLowerCase().includes(query)),
     );
-  }, [search, tracks]);
+  }, [allDomains, search, selectedDomain, tracks]);
 
   async function handleEnrol(trackId: string) {
     if (enrollingId || enrolledTrackIds.has(trackId) || atLimit) return;
@@ -144,9 +223,9 @@ export default function TracksPage() {
     }
 
     try {
-      const res = await fetch(`${API_BASE}/v1/tracks/${trackId}/enrol`, {
+      const res = await fetch(`${API_V1_BASE}/tracks/${trackId}/enrol`, {
         method: "POST",
-        credentials: "include",
+        headers: { Authorization: `Bearer ${accessToken ?? ""}` },
       });
 
       const body = (await res.json().catch(() => ({}))) as {
@@ -213,6 +292,34 @@ export default function TracksPage() {
           />
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="track-domain" className="text-sm font-medium text-foreground">
+            Domain
+          </label>
+          <select
+            id="track-domain"
+            value={selectedDomain}
+            disabled={allDomains || domainOptions.length === 0}
+            onChange={(event) => setSelectedDomain(event.target.value)}
+            className="h-9 rounded-[10px] border border-border bg-card px-3 text-sm text-foreground disabled:opacity-60"
+          >
+            {domainOptions.map((option) => (
+              <option key={option.slug} value={option.slug}>
+                {option.name}
+              </option>
+            ))}
+          </select>
+          <Button
+            type="button"
+            size="sm"
+            variant={allDomains ? "default" : "outline"}
+            aria-pressed={allDomains}
+            onClick={() => setAllDomains((enabled) => !enabled)}
+          >
+            {allDomains ? "Show selected domain" : "All domains"}
+          </Button>
+        </div>
+
         {error && (
           <div className="rounded-[10px] border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
             {error}
@@ -253,6 +360,10 @@ export default function TracksPage() {
                     <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
                       <span className="text-xs text-muted-foreground">
                         {track.estimatedWeeks ? `${track.estimatedWeeks} weeks` : "Self-paced"}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {track.projectCount} {track.projectCount === 1 ? "project" : "projects"} ·{" "}
+                        {track.totalXp} XP
                       </span>
 
                       {isEnrolled ? (
