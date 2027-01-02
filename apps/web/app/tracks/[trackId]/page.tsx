@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { AppShell } from "../../../components/app-shell";
+import { AppShell } from "@pcic/ui";
 import { useAuth } from "../../../lib/auth/auth-context";
 
 const configuredApiUrl = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(
@@ -42,7 +42,7 @@ const statusStyles: Record<string, string> = {
 export default function TrackProgressPage() {
   const { trackId } = useParams<{ trackId: string }>();
   const router = useRouter();
-  const { name, role, domain, session, loading: authLoading } = useAuth();
+  const { name, role, domain, session, loading: authLoading, isAuthenticated, signOut } = useAuth();
   const [data, setData] = useState<Progress | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -82,7 +82,14 @@ export default function TrackProgressPage() {
   }, [authLoading, session?.access_token, trackId, router]);
 
   return (
-    <AppShell name={name} role={role} pathname={`/tracks/${trackId}`} domain={domain}>
+    <AppShell
+      name={name}
+      role={role}
+      pathname={`/tracks/${trackId}`}
+      domain={domain}
+      isAuthenticated={isAuthenticated}
+      onSignOut={signOut}
+    >
       <div className="mx-auto w-full max-w-4xl space-y-6">
         <Link
           href="/tracks"

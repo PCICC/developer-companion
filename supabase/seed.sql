@@ -220,3 +220,46 @@ join public.domains d on d.slug = s.domain_slug
 on conflict (member_id, domain_id) do update set
   role = 'mentor',
   is_primary = true;
+
+
+-- A published multi-milestone example for the M2-7 progress view. Members can
+-- enrol from /tracks; the first milestone will be available and the second
+-- will name the first as its blocker until it is complete.
+insert into public.tracks (
+  id, domain_id, slug, title, summary, difficulty, estimated_weeks, status, published_at
+)
+select
+  'e79f3810-7c70-4e12-9770-114c86c04470'::uuid,
+  d.id,
+  'm2-7-track-progress-demo',
+  'Track Progress Demo',
+  'A short published track for trying ordered milestone progress and lock reasons.',
+  'beginner',
+  2,
+  'published',
+  now()
+from public.domains d
+where d.slug = 'code_crafters'
+on conflict do nothing;
+
+insert into public.milestones (id, track_id, position, title, objectives, description, estimated_hours)
+values
+  (
+    'c7181034-7518-4bf8-a72c-53e4a83bfa43'::uuid,
+    'e79f3810-7c70-4e12-9770-114c86c04470'::uuid,
+    1,
+    'Milestone 1: Map the problem',
+    array['Describe the user problem.', 'List the core requirements.'],
+    'Turn a small project idea into a clear plan.',
+    2
+  ),
+  (
+    'd4a29fa7-340b-48ec-b810-dc550a844521'::uuid,
+    'e79f3810-7c70-4e12-9770-114c86c04470'::uuid,
+    2,
+    'Milestone 2: Build the first version',
+    array['Implement the core flow.', 'Check the result against the requirements.'],
+    'Build a small working version from the approved plan.',
+    4
+  )
+on conflict do nothing;
