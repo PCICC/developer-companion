@@ -413,8 +413,11 @@ export default function TracksPage() {
                       </span>
 
                       {isEnrolled ? (
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <Badge>Enrolled</Badge>
+                          <Button asChild size="sm" variant="outline">
+                            <a href={`/tracks/${track.id}`}>Progress</a>
+                          </Button>
                           <Button
                             size="sm"
                             variant="outline"

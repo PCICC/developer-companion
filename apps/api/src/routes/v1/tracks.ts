@@ -10,6 +10,7 @@ import { admin } from "../../lib/supabase";
 import { AppError } from "../../middleware/error";
 import { requireMember } from "../../middleware/requireMember";
 import { validateBody } from "../../middleware/validate";
+import { calculateTrackProgress } from "./track-progress";
 
 export const tracksRouter: Router = Router();
 
@@ -100,6 +101,149 @@ tracksRouter.get("/enrollments", requireMember, async (req, res) => {
       enrolledAt: row.enrolled_at,
       completedAt: row.completed_at,
     })),
+  });
+});
+
+// Return server-computed progress for a published track the member is enrolled
+// in. Like the published-track browse route, visibility is not limited to a
+// member's own domain. The service role bypasses RLS, so progress remains
+// explicitly scoped to this authenticated member and enrollment.
+tracksRouter.get("/:trackId/progress", requireMember, async (req, res) => {
+  const memberId = req.member?.id;
+  const trackId = getParam(req.params.trackId);
+  if (!memberId) throw new AppError(401, "unauthenticated", "Please log in.");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(trackId)) {
+    throw new AppError(422, "invalid_track_id", "Provide a valid track ID.");
+  }
+
+  const { data: track, error: trackError } = await admin
+    .from("tracks")
+    .select("id,title,summary,domains(name)")
+    .eq("id", trackId)
+    .eq("status", "published")
+    .maybeSingle();
+  if (trackError)
+    throw new AppError(500, "track_progress_load_failed", "Could not load this track.");
+  if (!track) throw new AppError(404, "track_not_found", "Published track not found.");
+
+  const { data: enrollment, error: enrollmentError } = await admin
+    .from("enrollments")
+    .select("id,status,enrolled_at,completed_at")
+    .eq("member_id", memberId)
+    .eq("track_id", trackId)
+    .maybeSingle();
+  if (enrollmentError)
+    throw new AppError(500, "track_progress_load_failed", "Could not load your track progress.");
+  if (!enrollment || enrollment.status === "withdrawn") {
+    throw new AppError(
+      403,
+      "track_enrollment_required",
+      "Enrol in this track to view its progress.",
+    );
+  }
+
+  const { data: milestones, error: milestoneError } = await admin
+    .from("milestones")
+    .select("id,title,position")
+    .eq("track_id", trackId)
+    .order("position", { ascending: true });
+  if (milestoneError)
+    throw new AppError(500, "track_progress_load_failed", "Could not load track milestones.");
+  const milestoneRows = milestones ?? [];
+  const milestoneIds = milestoneRows.map((milestone) => milestone.id);
+
+  const [progressResult, projectResult] = await Promise.all([
+    milestoneIds.length
+      ? admin
+          .from("milestone_progress")
+          .select("milestone_id,status")
+          .eq("member_id", memberId)
+          .in("milestone_id", milestoneIds)
+      : Promise.resolve({ data: [], error: null }),
+    milestoneIds.length
+      ? admin.from("projects").select("id,milestone_id").in("milestone_id", milestoneIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (progressResult.error || projectResult.error) {
+    throw new AppError(
+      500,
+      "track_progress_load_failed",
+      "Could not load your milestone progress.",
+    );
+  }
+
+  const projectRows = projectResult.data ?? [];
+  const projectIds = projectRows.map((project) => project.id);
+  const [attemptResult, submissionResult] = await Promise.all([
+    projectIds.length
+      ? admin
+          .from("project_attempts")
+          .select("project_id,status")
+          .eq("member_id", memberId)
+          .in("project_id", projectIds)
+      : Promise.resolve({ data: [], error: null }),
+    projectIds.length
+      ? admin
+          .from("submissions")
+          .select("attempt_id,status,project_attempts!inner(project_id)")
+          .eq("member_id", memberId)
+          .in("project_attempts.project_id", projectIds)
+          .order("submitted_at", { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (attemptResult.error || submissionResult.error) {
+    throw new AppError(500, "track_progress_load_failed", "Could not load your project progress.");
+  }
+
+  const progressByMilestone = new Map(
+    (progressResult.data ?? []).map((row) => [row.milestone_id, row.status]),
+  );
+  const projectById = new Map(projectRows.map((project) => [project.id, project.milestone_id]));
+  const attemptByProject = new Map(
+    (attemptResult.data ?? []).map((attempt) => [attempt.project_id, attempt.status]),
+  );
+  const submissionByMilestone = new Map<string, string>();
+  const submissionRows = (submissionResult.data ?? []) as unknown as {
+    status: string;
+    project_attempts: { project_id: string } | { project_id: string }[] | null;
+  }[];
+  for (const submission of submissionRows) {
+    const relation = submission.project_attempts;
+    const projectId = Array.isArray(relation) ? relation[0]?.project_id : relation?.project_id;
+    const milestoneId = projectId ? projectById.get(projectId) : undefined;
+    if (milestoneId && !submissionByMilestone.has(milestoneId)) {
+      submissionByMilestone.set(milestoneId, submission.status);
+    }
+  }
+  const attemptByMilestone = new Map<string, string>();
+  for (const [projectId, status] of attemptByProject) {
+    const milestoneId = projectById.get(projectId);
+    if (milestoneId) attemptByMilestone.set(milestoneId, status);
+  }
+
+  const calculated = calculateTrackProgress(
+    milestoneRows.map((milestone) => ({
+      id: milestone.id,
+      title: milestone.title,
+      position: Number(milestone.position),
+      progressStatus: progressByMilestone.get(milestone.id) as
+        "locked" | "available" | "in_progress" | "submitted" | "complete" | undefined,
+      attemptStatus: attemptByMilestone.get(milestone.id) as
+        "in_progress" | "submitted" | "changes_requested" | "approved" | undefined,
+      submissionStatus: submissionByMilestone.get(milestone.id) as
+        "submitted" | "in_review" | "changes_requested" | "approved" | "rejected" | undefined,
+    })),
+  );
+
+  res.status(200).json({
+    track: { id: track.id, title: track.title, summary: track.summary, domain: track.domains },
+    enrollment: {
+      id: enrollment.id,
+      status: enrollment.status,
+      enrolledAt: enrollment.enrolled_at,
+      completedAt: enrollment.completed_at,
+    },
+    ...calculated,
   });
 });
 
