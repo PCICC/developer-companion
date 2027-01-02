@@ -12,14 +12,15 @@ Every error response is a single JSON shape (see
 {
   "code": "validation_error",
   "message": "Request body failed validation.",
-  "requestId": "6f1c…"
+  "requestId": "6f1câ€¦"
 }
 ```
 
-- `code` — stable, machine-readable string (`not_found`, `validation_error`, …).
-- `message` — human-readable; safe to show to developers, not necessarily users.
-- `requestId` — correlation id, also returned on the `x-request-id` header, for
+- `code` â€” stable, machine-readable string (`not_found`, `validation_error`, â€¦).
+- `message` â€” human-readable; safe to show to developers, not necessarily users.
+- `requestId` â€” correlation id, also returned on the `x-request-id` header, for
   matching a client error to server logs.
+- `fieldErrors` â€” optional field-to-message-array map on body validation errors.
 
 Throw an `AppError(status, code, message)` to produce a specific error; anything
 else becomes a generic `500 internal_error`.
@@ -77,6 +78,66 @@ the member profile fails with a non-duplicate error, the API removes the newly
 created Auth user. A duplicate member row returns `already_registered` without
 deleting the Auth user.
 
+## Mentor tracks (M2-1)
+
+Creating a track requires `Authorization: Bearer <Supabase access token>`.
+Only active mentors who belong to the requested domain can create tracks.
+Admins can create tracks in any domain, per US-301; this is enforced by the API
+and the database policies. The API always stores a new track as a draft and
+ignores a request's `status` property.
+
+### POST /api/v1/tracks
+
+Request:
+
+```json
+{
+  "title": "Web development foundations",
+  "domainId": "a UUID for a domain the caller mentors",
+  "summary": "Build a foundation in web development.",
+  "difficulty": "beginner"
+}
+```
+
+`title` is required (1â€“120 characters), `summary` is required (1â€“2,000
+characters), and `difficulty` must be `beginner`, `intermediate`, or `advanced`.
+`domainId` must be a UUID; mentors must belong to that domain, while admins may
+use any domain. Unknown fields, including `status`, are ignored.
+
+Success: `201` with `{ "track": <Track> }`.
+
+Track JSON:
+
+```json
+{
+  "id": "UUID",
+  "created_by": "UUID",
+  "domain_id": "UUID",
+  "slug": "web-development-foundations-<unique-id>",
+  "title": "Web development foundations",
+  "summary": "Build a foundation in web development.",
+  "difficulty": "beginner",
+  "status": "draft",
+  "created_at": "timestamp",
+  "updated_at": "timestamp"
+}
+```
+
+The existing database `content_status` enum also includes `archived`. The "My
+tracks" list reads directly from Supabase using the caller's JWT; row-level
+security limits drafts to their creator. Errors use the standard
+`{ code, message, requestId }` envelope; typical statuses include `401` for
+missing/invalid authentication, `403` for a non-mentor or a mentor outside the
+requested domain, and `422` for invalid input. Validation errors include a
+`fieldErrors` object keyed by field name, with an array of messages for each
+field.
+
+The API RLS integration tests create temporary users and use their real
+Supabase access tokens to query the table directly. To run them, set
+`SUPABASE_TEST_URL`, `SUPABASE_TEST_ANON_KEY`, and
+`SUPABASE_TEST_SERVICE_ROLE_KEY` to a local Supabase instance; the test refuses
+non-local URLs and removes the temporary rows and users afterward.
+
 ## Member profile
 
 ### PUT /api/v1/profile/me
@@ -84,8 +145,8 @@ deleting the Auth user.
 Requires an active member Supabase access token in the `Authorization: Bearer <token>` header.
 The API updates only the signed-in member's profile. Email and student ID are read-only.
 
-Body (JSON): `fullName` (2–120 characters), nullable `displayName` (up to 60), nullable
-`handle` (3–24 letters, numbers, or underscores), nullable `yearOfStudy` (integer 1–10),
+Body (JSON): `fullName` (2â€“120 characters), nullable `displayName` (up to 60), nullable
+`handle` (3â€“24 letters, numbers, or underscores), nullable `yearOfStudy` (integer 1â€“10),
 nullable `bio` (up to 300 characters), and nullable `avatarUrl` (valid URL).
 
 Success: `200` with `{ profile: { id, full_name, display_name, handle, year_of_study, bio, avatar_url } }`.
@@ -95,3 +156,36 @@ Errors include `401 unauthenticated`, `403 member_inactive`, `409 handle_taken`,
 Avatar images use the public `profile-avatars` Storage bucket created by migration 005.
 The bucket accepts JPEG, PNG, WebP, and GIF files up to 1 MB; authenticated members may
 upload only into a folder named for their own member ID. Apply migrations before using uploads.
+
+## Project brief (M2-3)
+
+Mentors can create and update one project brief per milestone when they belong to the track's domain. Admins can manage any project brief. Both endpoints require an authenticated user and enforce authorization server-side.
+
+For GET requests, admins can preview any project, assigned mentors can preview their projects, and other authenticated members can view projects only when the track is published.
+
+For PUT requests, only admins and mentors assigned to the track's domain can save project briefs.
+
+### GET /api/v1/projects/milestones/:milestoneId/project
+
+Returns the project brief associated with the milestone.
+
+Success: `200` with `{ "project": <ProjectBrief or null> }`.
+
+### PUT /api/v1/projects/milestones/:milestoneId/project
+
+Creates or updates the project brief for the milestone.
+
+Request body (JSON):
+
+| Field              | Rules                                       |
+| ------------------ | ------------------------------------------- |
+| `title`            | String, up to 120 characters                |
+| `problemStatement` | String, up to 5,000 characters              |
+| `deliverables`     | Array of strings, each up to 500 characters |
+| `estimatedHours`   | Positive integer or `null`                  |
+
+Success: `200` with `{ "project": <ProjectBrief> }`.
+
+The API validates requests using the shared `SaveProjectBriefSchema`. Drafts may contain incomplete content. A milestone can have only one project brief.
+
+Errors use the standard `{ code, message, requestId }` envelope. Typical statuses include `401` for unauthenticated requests, `403` for unauthorized users, `404` for a missing milestone, and `422` for invalid input.

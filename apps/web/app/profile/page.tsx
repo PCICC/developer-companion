@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { AppShell, Button, Card, CardContent } from "@pcic/ui";
+import { AchievementsBadges } from "../../components/profile/achievements-badges";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "../../lib/auth/auth-context";
 
@@ -9,6 +10,8 @@ const PROFILE_KEY = "pcic-profile";
 const DOMAIN_KEY = "pcic-selected-domain";
 const TASKS_KEY = "pcic-demo-tasks-v2";
 const STEPS_KEY = "pcic-task-steps-done";
+const ALLOWED_AVATAR_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const MAX_AVATAR_BYTES = 1024 * 1024;
 
 interface Profile {
   name: string;
@@ -28,6 +31,11 @@ interface StoredTask {
   domain: string;
   deadline: string;
   status: "Pending" | "Submitted" | "Approved";
+}
+
+function yearStringToNumber(year: string): number | null {
+  const match = year.match(/^([1-5])/);
+  return match ? Number(match[1]) : null;
 }
 
 const emptyProfile: Profile = {
@@ -58,6 +66,15 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const bioInput = useRef<HTMLTextAreaElement>(null);
+  const pendingBioFocus = useRef(false);
+
+  useEffect(() => {
+    if (!isEditing || !pendingBioFocus.current || !bioInput.current) return;
+
+    pendingBioFocus.current = false;
+    bioInput.current.scrollIntoView({ behavior: "smooth", block: "center" });
+    bioInput.current.focus();
+  }, [isEditing]);
 
   useEffect(() => {
     let cancelled = false;
@@ -103,7 +120,15 @@ export default function ProfilePage() {
 
         if (cancelled) return;
 
+        const { data: memberRow } = await supabase
+          .from("members")
+          .select("full_name, display_name, handle, bio, avatar_url, year_of_study")
+          .eq("email", user?.email ?? authEmail ?? "")
+          .maybeSingle();
+
         const resolvedName =
+          memberRow?.full_name ||
+          memberRow?.display_name ||
           saved.name ||
           user?.user_metadata?.fullName ||
           user?.user_metadata?.full_name ||
@@ -115,10 +140,12 @@ export default function ProfilePage() {
           ...emptyProfile,
           ...saved,
           name: resolvedName,
-          handle: saved.handle || defaultHandle,
+          handle: memberRow?.handle || saved.handle || defaultHandle,
           email: saved.email || user?.email || authEmail || "",
           program: result.department || saved.program || "Computer Science",
           year: result.academicYear || saved.year || "3rd year",
+          bio: memberRow?.bio ?? saved.bio ?? "",
+          photo: memberRow?.avatar_url ?? saved.photo ?? "",
         });
 
         if (
@@ -180,25 +207,44 @@ export default function ProfilePage() {
         throw new Error("Please log in to save your profile.");
       }
 
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api/v1/profile`,
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${accessToken}`,
-          },
-          body: JSON.stringify({
-            department: profile.program,
-            academicYear: profile.year,
-          }),
+      const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+
+      const response = await fetch(`${apiBase}/api/v1/profile`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
         },
-      );
+        body: JSON.stringify({
+          department: profile.program,
+          academicYear: profile.year,
+        }),
+      });
 
       const result = await response.json();
-
       if (!response.ok) {
         throw new Error(result.message ?? "Could not save your profile.");
+      }
+
+      const meResponse = await fetch(`${apiBase}/api/v1/profile/me`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          fullName: profile.name.trim(),
+          displayName: profile.name.trim() || null,
+          handle: profile.handle.trim() || null,
+          yearOfStudy: yearStringToNumber(profile.year),
+          bio: profile.bio.trim() || null,
+          avatarUrl: profile.photo && profile.photo.startsWith("http") ? profile.photo : null,
+        }),
+      });
+
+      const meResult = await meResponse.json();
+      if (!meResponse.ok) {
+        throw new Error(meResult.message ?? "Could not save your profile details.");
       }
 
       localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
@@ -212,36 +258,78 @@ export default function ProfilePage() {
     }
   }
 
-  function handlePhoto(event: ChangeEvent<HTMLInputElement>) {
+  async function handlePhoto(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
-      setMessage("Please select an image file.");
+    if (!ALLOWED_AVATAR_TYPES.has(file.type.toLowerCase())) {
+      setMessage("Please select a PNG, JPEG, or WebP image.");
+      event.target.value = "";
       return;
     }
 
-    if (file.size > 1024 * 1024) {
+    if (file.size > MAX_AVATAR_BYTES) {
       setMessage("Please choose an image smaller than 1 MB.");
+      event.target.value = "";
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const nextPhoto = String(reader.result);
-      const nextProfile = { ...profile, photo: nextPhoto };
-      setProfile(nextProfile);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("Could not read that image."));
+        reader.readAsDataURL(file);
+      });
+
+      const supabase = createClient();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) throw new Error("Sign in again before uploading a photo.");
+
+      const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+      const response = await fetch(`${apiBase}/api/v1/profile/avatar`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ image: dataUrl }),
+      });
+
+      const rawBody = await response.text();
+      let result: Record<string, unknown> = {};
       try {
-        localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile));
-        window.dispatchEvent(new Event("pcic-profile-updated"));
-        setMessage("Profile photo updated.");
+        const parsed: unknown = rawBody ? JSON.parse(rawBody) : {};
+        if (parsed && typeof parsed === "object") {
+          result = parsed as Record<string, unknown>;
+        }
       } catch {
-        setMessage("Photo preview updated. Save profile to keep it.");
+        throw new Error(`Could not upload the photo (HTTP ${response.status}).`);
       }
-    };
-    reader.onerror = () => setMessage("Could not read that image.");
-    reader.readAsDataURL(file);
-    event.target.value = "";
+
+      if (!response.ok) {
+        throw new Error(
+          typeof result.message === "string"
+            ? result.message
+            : `Could not upload the photo (HTTP ${response.status}).`,
+        );
+      }
+
+      if (typeof result.avatarUrl !== "string" || !result.avatarUrl) {
+        throw new Error("The upload response did not include a photo URL.");
+      }
+
+      const nextProfile = { ...profile, photo: result.avatarUrl };
+      setProfile(nextProfile);
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile));
+      window.dispatchEvent(new Event("pcic-profile-updated"));
+      setMessage("Profile photo saved.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not upload the photo.");
+    } finally {
+      event.target.value = "";
+    }
   }
 
   function copyProfileHandle() {
@@ -320,7 +408,6 @@ export default function ProfilePage() {
   const displayName = profile.name.trim() || authName || "Hafsa Omer";
   const handle = profile.handle.trim() || displayName.toLowerCase().replace(/[^a-z0-9]/g, "");
   const initials = displayName.charAt(0).toUpperCase();
-  const unlockedCount = badges.filter((b) => b.unlocked).length;
 
   return (
     <AppShell
@@ -333,7 +420,7 @@ export default function ProfilePage() {
     >
       <div className="space-y-8">
         <section className="relative overflow-hidden rounded-2xl border border-border bg-card p-6 sm:p-8">
-          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.9fr)] lg:items-stretch">
             <div className="space-y-5">
               <div className="relative w-fit">
                 <div className="grid size-24 place-items-center overflow-hidden rounded-xl border border-border bg-secondary font-heading text-3xl font-bold">
@@ -346,7 +433,7 @@ export default function ProfilePage() {
                 <input
                   ref={fileInput}
                   type="file"
-                  accept="image/*"
+                  accept="image/png,image/jpeg,image/webp"
                   onChange={handlePhoto}
                   className="hidden"
                 />
@@ -414,6 +501,8 @@ export default function ProfilePage() {
                 )}
               </div>
             </div>
+
+            <AchievementsBadges badges={badges} variant="panel" />
           </div>
 
           {message && (
@@ -532,59 +621,28 @@ export default function ProfilePage() {
           </Card>
         )}
 
-        <section className="space-y-2 border-b border-border pb-6">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-mono text-base font-semibold tracking-tight">About</h2>
-            <button
-              type="button"
-              onClick={() => {
-                setIsEditing(true);
-                requestAnimationFrame(() => {
-                  bioInput.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-                  bioInput.current?.focus();
-                });
-              }}
-              aria-label="Edit about"
-              className="text-xs font-medium text-muted-foreground hover:text-primary"
-            >
-              ✎ Edit
-            </button>
-          </div>
-          <p className="max-w-2xl text-sm leading-relaxed text-foreground/90">
-            {profile.bio.trim() ||
-              `A ${profile.year || "3rd year"} ${profile.program || "Computer Science"} builder in ${domain}.`}
-          </p>
-        </section>
-
-        <section className="space-y-5">
-          <div className="flex items-center justify-between border-b border-border pb-3">
-            <h2 className="font-mono text-base font-semibold tracking-tight">Badges</h2>
-            <span className="font-mono text-xs text-muted-foreground">
-              {unlockedCount} of {badges.length} unlocked
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {badges.map((badge) => (
-              <div
-                key={badge.id}
-                className="group flex flex-col items-start rounded-xl border border-border bg-card p-3 transition hover:border-foreground/25"
+        {!isEditing && (
+          <section className="space-y-2 border-b border-border pb-6">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-mono text-base font-semibold tracking-tight">About</h2>
+              <button
+                type="button"
+                onClick={() => {
+                  pendingBioFocus.current = true;
+                  setIsEditing(true);
+                }}
+                aria-label="Edit about"
+                className="text-xs font-medium text-muted-foreground hover:text-primary"
               >
-                <div
-                  className={`grid aspect-square w-full place-items-center rounded-lg p-3 text-center font-mono text-xs font-bold tracking-wider ${
-                    badge.unlocked ? badge.accent : "bg-muted text-muted-foreground/60 grayscale"
-                  }`}
-                >
-                  <span>{badge.code}</span>
-                </div>
-                <p className="mt-2.5 text-xs font-semibold leading-snug">{badge.title}</p>
-                <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">
-                  {badge.detail}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
+                ✎ Edit
+              </button>
+            </div>
+            <p className="max-w-2xl text-sm leading-relaxed text-foreground/90">
+              {profile.bio.trim() ||
+                `A ${profile.year || "3rd year"} ${profile.program || "Computer Science"} builder in ${domain}.`}
+            </p>
+          </section>
+        )}
       </div>
     </AppShell>
   );

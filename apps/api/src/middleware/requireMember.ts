@@ -3,55 +3,56 @@ import type { RequestHandler } from "express";
 import { admin } from "../lib/supabase";
 import { AppError } from "./error";
 
-/**
- * Verifies the Supabase Bearer JWT, rejects deactivated accounts,
- * and attaches req.member and req.role for downstream handlers.
- */
 export const requireMember: RequestHandler = async (req, _res, next) => {
   try {
-    const authorization = req.headers.authorization;
-
-    if (!authorization?.startsWith("Bearer ")) {
-      next(new AppError(401, "unauthenticated", "Authentication token is required."));
-      return;
-    }
-
-    const token = authorization.slice(7).trim();
-
+    const token = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
     if (!token) {
-      next(new AppError(401, "unauthenticated", "Authentication token is required."));
-      return;
+      throw new AppError(401, "unauthenticated", "A valid bearer token is required.");
     }
 
-    // Verify the Supabase authentication token.
-    const { data, error } = await admin.auth.getUser(token);
-
-    if (error || !data.user) {
-      next(new AppError(401, "unauthenticated", "Invalid or expired token."));
-      return;
+    const { data: authData, error: authError } = await admin.auth.getUser(token);
+    if (authError) {
+      if (authError.status === 401 || authError.status === 403) {
+        throw new AppError(401, "unauthenticated", "The access token is invalid or expired.");
+      }
+      throw new AppError(503, "authentication_unavailable", "Could not verify the access token.");
+    }
+    if (!authData.user) {
+      throw new AppError(401, "unauthenticated", "The access token is invalid or expired.");
     }
 
-    // Retrieve member status and administrator privileges.
     const { data: member, error: memberError } = await admin
       .from("members")
-      .select("id, status, is_admin")
-      .eq("id", data.user.id)
+      .select("id,status,is_admin")
+      .eq("id", authData.user.id)
       .maybeSingle();
-
     if (memberError) {
-      throw memberError;
+      throw new AppError(500, "member_lookup_failed", "Could not load the member account.");
+    }
+    if (!member || member.status !== "active") {
+      throw new AppError(403, "inactive_member", "An active member account is required.");
     }
 
-    // Prevent deactivated accounts from accessing protected routes.
-    if (member?.status === "deactivated") {
-      next(new AppError(403, "account_deactivated", "Your account has been deactivated."));
-      return;
+    const { data: memberships, error: membershipsError } = await admin
+      .from("member_domains")
+      .select("domain_id,role,is_primary")
+      .eq("member_id", authData.user.id);
+    if (membershipsError) {
+      throw new AppError(500, "domain_lookup_failed", "Could not load domain memberships.");
     }
 
-    // Attach authenticated member information to the request.
-    req.member = { id: data.user.id };
-    req.role = member?.is_admin ? "admin" : "member";
-
+    const domains = memberships.map((membership) => ({
+      id: membership.domain_id,
+      role: membership.role,
+      isPrimary: membership.is_primary,
+    }));
+    req.member = { id: member.id };
+    req.domains = domains;
+    req.role = member.is_admin
+      ? "admin"
+      : domains.some((domain) => domain.role === "mentor")
+        ? "mentor"
+        : "member";
     next();
   } catch (error) {
     next(error);

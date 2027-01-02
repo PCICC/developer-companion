@@ -153,3 +153,113 @@ insert into public.pcic_roster (id, full_name, email, department, academic_year)
   ('pc/146', 'biniyam fisseha', 'biniyamf.code@gmail.com', 'Is', '3rd'),
   ('pc/147', 'Genene', 'fitsumgenene7@gmail.com', null, null)
 on conflict (id) do nothing;
+
+
+-- Local development mentor logins. These shared credentials are for the local
+-- Supabase database only; never use this block for a hosted environment.
+-- Auth, member profile, and per-domain role rows are all upserted so the block
+-- can be applied repeatedly during `supabase db reset`.
+with mentor_seed(email, password, full_name, student_id, domain_slug) as (
+  values
+    ('mekdesbe0@gmail.com', '123Mekdes', 'Mekdes Begashaw', 'DEV-MENTOR-MEKDES', 'cyber_security'),
+    ('kidusanshawel@gmail.com', '123Kidus', 'Kidus Shawel Girma', 'DEV-MENTOR-KIDUS', 'code_crafters'),
+    ('bethelalemseged21@gmail.com', '123Bethel', 'Bethel Alemseged', 'DEV-MENTOR-BETHEL', 'data_science')
+), auth_updates as (
+  update auth.users u
+  set encrypted_password = crypt(s.password, gen_salt('bf')),
+      email_confirmed_at = coalesce(u.email_confirmed_at, now()),
+      updated_at = now()
+  from mentor_seed s
+  where lower(u.email) = lower(s.email)
+  returning u.id, u.email
+), auth_inserts as (
+  insert into auth.users (
+    instance_id, aud, role, email, encrypted_password,
+    email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
+    is_sso_user, is_anonymous, created_at, updated_at
+  )
+  select
+    '00000000-0000-0000-0000-000000000000'::uuid,
+    'authenticated', 'authenticated', s.email,
+    crypt(s.password, gen_salt('bf')),
+    now(), '{"provider":"email","providers":["email"]}'::jsonb,
+    jsonb_build_object('full_name', s.full_name),
+    false, false, now(), now()
+  from mentor_seed s
+  where not exists (
+    select 1 from auth.users u where lower(u.email) = lower(s.email)
+  )
+  returning id, email
+), auth_rows as (
+  select u.id, u.email
+  from auth.users u
+  join mentor_seed s on lower(s.email) = lower(u.email)
+  where not exists (select 1 from auth_updates a where a.id = u.id)
+  union all
+  select id, email from auth_updates
+  union all
+  select id, email from auth_inserts
+), member_rows as (
+  insert into public.members (id, email, full_name, display_name, student_id, status)
+  select a.id, s.email, s.full_name, s.full_name, s.student_id, 'active'
+  from mentor_seed s
+  join auth_rows a on a.email = s.email
+  on conflict (id) do update set
+    email = excluded.email,
+    full_name = excluded.full_name,
+    display_name = excluded.display_name,
+    student_id = excluded.student_id,
+    status = 'active'
+  returning id, email
+)
+insert into public.member_domains (member_id, domain_id, role, is_primary)
+select m.id, d.id, 'mentor', true
+from member_rows m
+join mentor_seed s on s.email = m.email
+join public.domains d on d.slug = s.domain_slug
+on conflict (member_id, domain_id) do update set
+  role = 'mentor',
+  is_primary = true;
+
+
+-- A published multi-milestone example for the M2-7 progress view. Members can
+-- enrol from /tracks; the first milestone will be available and the second
+-- will name the first as its blocker until it is complete.
+insert into public.tracks (
+  id, domain_id, slug, title, summary, difficulty, estimated_weeks, status, published_at
+)
+select
+  'e79f3810-7c70-4e12-9770-114c86c04470'::uuid,
+  d.id,
+  'm2-7-track-progress-demo',
+  'Track Progress Demo',
+  'A short published track for trying ordered milestone progress and lock reasons.',
+  'beginner',
+  2,
+  'published',
+  now()
+from public.domains d
+where d.slug = 'code_crafters'
+on conflict do nothing;
+
+insert into public.milestones (id, track_id, position, title, objectives, description, estimated_hours)
+values
+  (
+    'c7181034-7518-4bf8-a72c-53e4a83bfa43'::uuid,
+    'e79f3810-7c70-4e12-9770-114c86c04470'::uuid,
+    1,
+    'Milestone 1: Map the problem',
+    array['Describe the user problem.', 'List the core requirements.'],
+    'Turn a small project idea into a clear plan.',
+    2
+  ),
+  (
+    'd4a29fa7-340b-48ec-b810-dc550a844521'::uuid,
+    'e79f3810-7c70-4e12-9770-114c86c04470'::uuid,
+    2,
+    'Milestone 2: Build the first version',
+    array['Implement the core flow.', 'Check the result against the requirements.'],
+    'Build a small working version from the approved plan.',
+    4
+  )
+on conflict do nothing;

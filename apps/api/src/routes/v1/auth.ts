@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { admin } from "../../lib/supabase";
 import { AppError } from "../../middleware/error";
+import { requireMember } from "../../middleware/requireMember";
 
 const signupSchema = z.object({
   fullName: z.string().trim().min(2, "Enter your full name."),
@@ -19,9 +20,18 @@ const signupSchema = z.object({
 
 export const authRouter: Router = Router();
 
-authRouter.use(rateLimit({ windowMs: 60 * 60 * 1000, limit: 20 }));
+const signupRateLimit = rateLimit({ windowMs: 60 * 60 * 1000, limit: 20 });
+const meRateLimit = rateLimit({ windowMs: 60 * 60 * 1000, limit: 600 });
 
-authRouter.post("/signup", async (req, res) => {
+authRouter.get("/me", meRateLimit, requireMember, (req, res) => {
+  if (!req.member || !req.role) {
+    throw new AppError(401, "unauthenticated", "Please sign in again.");
+  }
+
+  res.status(200).json({ role: req.role });
+});
+
+authRouter.post("/signup", signupRateLimit, async (req, res) => {
   const parsed = signupSchema.safeParse(req.body);
 
   if (!parsed.success) {

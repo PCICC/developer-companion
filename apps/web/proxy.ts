@@ -5,6 +5,10 @@ const AUTH_PAGES = ["/login", "/signup", "/forgot-password", "/reset-password"];
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  // This exact development-only page contains fictional, in-memory data only.
+  if (process.env.NODE_ENV === "development" && pathname === "/mentor/demo") {
+    return NextResponse.next({ request });
+  }
   const isAuthPage = AUTH_PAGES.some((p) => pathname === p || pathname.startsWith(p + "/"));
 
   const hasAuthCookie = request.cookies
