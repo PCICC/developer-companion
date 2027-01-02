@@ -24,6 +24,30 @@ import { useAuth } from "../lib/auth/auth-context";
 import { createClient } from "@/lib/supabase/client";
 import { completeMilestone, fetchMemberMilestones, getAccessToken } from "../lib/milestones/api";
 
+interface EnrolledTrackProgress {
+  track: {
+    id: string;
+    title: string;
+    summary: string;
+    domain: { slug: string; name: string } | null;
+  };
+  enrollment: {
+    id: string;
+    status: string;
+    enrolledAt: string;
+    completedAt: string | null;
+  };
+  completedCount: number;
+  totalCount: number;
+  percentage: number;
+  milestones: {
+    id: string;
+    title: string;
+    position: number;
+    status: "locked" | "available" | "in_progress" | "submitted" | "complete";
+  }[];
+}
+
 export default function HomePage() {
   const router = useRouter();
   const { name, role, domain, isAuthenticated, signOut } = useAuth();
@@ -33,6 +57,7 @@ export default function HomePage() {
   const [checkingAccess, setCheckingAccess] = useState(true);
   const [authorized, setAuthorized] = useState(false);
   const [trailTrack, setTrailTrack] = useState<TrackMilestones | null>(null);
+  const [enrolledTracks, setEnrolledTracks] = useState<EnrolledTrackProgress[]>([]);
   const [markingMilestone, setMarkingMilestone] = useState(false);
   const [trailMessage, setTrailMessage] = useState("");
 
@@ -74,6 +99,38 @@ export default function HomePage() {
 
         if (result.status === "approved") {
           if (!cancelled) setAuthorized(true);
+          const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").replace(
+            /\/+$/,
+            "",
+          );
+          try {
+            const enrollmentsRes = await fetch(`${apiBase}/api/v1/tracks/enrollments`, {
+              headers: { Authorization: `Bearer ${accessToken}` },
+            });
+            if (enrollmentsRes.ok) {
+              const enrollmentsJson = (await enrollmentsRes.json()) as {
+                enrollments?: { trackId: string; status: string }[];
+              };
+              const activeEnrollments = (enrollmentsJson.enrollments ?? []).filter(
+                (e) => e.status === "active",
+              );
+              const progressResults = await Promise.all(
+                activeEnrollments.slice(0, 2).map(async (e) => {
+                  const res = await fetch(`${apiBase}/api/v1/tracks/${e.trackId}/progress`, {
+                    headers: { Authorization: `Bearer ${accessToken}` },
+                  });
+                  return res.ok ? ((await res.json()) as EnrolledTrackProgress) : null;
+                }),
+              );
+              if (!cancelled) {
+                setEnrolledTracks(
+                  progressResults.filter((p): p is EnrolledTrackProgress => p !== null),
+                );
+              }
+            }
+          } catch {
+            // Keep empty enrolled tracks if fetch fails.
+          }
           try {
             const milestoneData = await fetchMemberMilestones(accessToken);
             if (!cancelled && milestoneData.tracks.length > 0) {
@@ -104,6 +161,18 @@ export default function HomePage() {
       cancelled = true;
     };
   }, [router, activeTrack]);
+
+  const primaryEnrolled = enrolledTracks[0] ?? null;
+  const nextEnrolledMilestone =
+    primaryEnrolled?.milestones.find((m) => m.status !== "complete" && m.status !== "locked") ??
+    null;
+
+  const totalEnrolledMilestones = enrolledTracks.reduce((sum, t) => sum + t.totalCount, 0);
+  const completedEnrolledMilestones = enrolledTracks.reduce((sum, t) => sum + t.completedCount, 0);
+  const overallCompletionPct =
+    totalEnrolledMilestones > 0
+      ? Math.round((completedEnrolledMilestones / totalEnrolledMilestones) * 100)
+      : 0;
 
   const nextMilestone =
     trailTrack?.milestones.find((m) => m.status !== "complete" && m.status !== "locked") ?? null;
@@ -260,39 +329,109 @@ export default function HomePage() {
           </CardContent>
         </Card>
 
+        {/* Enrolled Active Tracks (M2-9) */}
+        <Card className="min-w-0">
+          <CardHeader className="flex flex-row items-center justify-between gap-3">
+            <div>
+              <CardTitle>Your active tracks</CardTitle>
+              <Meta className="mt-0.5 block">
+                {enrolledTracks.length > 0
+                  ? `${enrolledTracks.length} of 2 active track slots used`
+                  : "Enrol in up to 2 tracks to start learning"}
+              </Meta>
+            </div>
+            <Link
+              href="/tracks"
+              className="text-xs font-semibold text-primary underline-offset-4 hover:underline"
+            >
+              Browse tracks →
+            </Link>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            {enrolledTracks.length === 0 ? (
+              <div className="col-span-full flex flex-col items-start justify-between gap-3 rounded-lg border border-dashed border-border p-4 sm:flex-row sm:items-center">
+                <p className="text-sm text-muted-foreground">
+                  You are not enrolled in any tracks yet.
+                </p>
+                <Button size="sm" onClick={() => router.push("/tracks")}>
+                  Explore tracks
+                </Button>
+              </div>
+            ) : (
+              enrolledTracks.map((item) => (
+                <div
+                  key={item.track.id}
+                  className="flex flex-col justify-between gap-3 rounded-lg border border-border p-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge variant="ok">{item.track.domain?.name ?? "Track"}</Badge>
+                      <Meta>
+                        {item.completedCount}/{item.totalCount} milestones
+                      </Meta>
+                    </div>
+                    <h3 className="font-heading text-base font-semibold">{item.track.title}</h3>
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-xs">
+                      <span className="text-muted-foreground">Progress</span>
+                      <b>{item.percentage}%</b>
+                    </div>
+                    <Progress value={item.percentage} />
+                    <Button
+                      size="sm"
+                      variant="alt"
+                      className="w-full"
+                      onClick={() => router.push(`/tracks/${item.track.id}`)}
+                    >
+                      Continue track
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
         {/* Compact Next Task with aligned buttons */}
         <Card className="min-w-0 border-2 border-primary">
           <CardContent className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2.5">
                 <Badge variant="attn">Next task</Badge>
-                <Meta>Due in 7 days</Meta>
+                <Meta>{primaryEnrolled ? primaryEnrolled.track.title : "No active track"}</Meta>
               </div>
               <h2 className="font-heading text-lg font-semibold leading-snug">
-                Build a responsive web interface
+                {nextEnrolledMilestone
+                  ? nextEnrolledMilestone.title
+                  : primaryEnrolled
+                    ? "All milestones completed!"
+                    : "Choose a learning track to begin"}
               </h2>
               <p className="text-sm text-muted-foreground">
-                Follow the task steps in your workspace, build the interface, and submit your work.
+                {nextEnrolledMilestone
+                  ? "Open your track page to view the milestone brief and continue your progress."
+                  : primaryEnrolled
+                    ? "You have completed every milestone in this track."
+                    : "Browse published tracks and enrol to unlock your next milestone."}
               </p>
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center gap-2.5 sm:justify-end">
-              <Button
-                size="sm"
-                onClick={() => {
-                  window.location.href = "/work?focus=next";
-                }}
-              >
-                Start this task
-              </Button>
-              <Button
-                size="sm"
-                variant="alt"
-                onClick={() => {
-                  window.location.href = "/tracks";
-                }}
-              >
-                Explore tracks
+              {primaryEnrolled ? (
+                <Button
+                  size="sm"
+                  onClick={() => router.push(`/tracks/${primaryEnrolled.track.id}`)}
+                >
+                  Open track
+                </Button>
+              ) : (
+                <Button size="sm" onClick={() => router.push("/tracks")}>
+                  Explore tracks
+                </Button>
+              )}
+              <Button size="sm" variant="alt" onClick={() => router.push("/tracks")}>
+                All tracks
               </Button>
             </div>
           </CardContent>
@@ -307,17 +446,23 @@ export default function HomePage() {
             <CardContent className="flex flex-1 flex-col justify-between gap-4">
               <KeyValue
                 items={[
-                  { label: "Level", value: "Beginner" },
-                  { label: "Approved tasks", value: "2 of 4" },
-                  { label: "XP earned", value: "240 XP" },
+                  { label: "Active tracks", value: `${enrolledTracks.length} of 2` },
+                  {
+                    label: "Milestones completed",
+                    value: `${completedEnrolledMilestones} of ${totalEnrolledMilestones}`,
+                  },
+                  {
+                    label: "XP earned",
+                    value: `${trailTrack ? trailTrack.completedCount * 100 : 0} XP`,
+                  },
                 ]}
               />
               <div>
                 <div className="mb-2 flex justify-between text-sm">
-                  <span>Track completion</span>
-                  <b>50%</b>
+                  <span>Overall track completion</span>
+                  <b>{overallCompletionPct}%</b>
                 </div>
-                <Progress value={50} />
+                <Progress value={overallCompletionPct} />
               </div>
             </CardContent>
           </Card>
