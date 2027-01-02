@@ -13,6 +13,189 @@ import { validateBody } from "../../middleware/validate";
 
 export const tracksRouter: Router = Router();
 
+// Browse published tracks. Project count and total XP include milestone and
+// project rewards so each card can show the size and value of the full track.
+tracksRouter.get("/", requireMember, async (req, res) => {
+  if (!req.member?.id) {
+    throw new AppError(401, "unauthenticated", "Please log in.");
+  }
+
+  const { data, error } = await admin
+    .from("tracks")
+    .select(
+      `id, slug, title, summary, difficulty, estimated_weeks,
+       domains (slug, name),
+       milestones (xp_value, projects (id, xp_value))`,
+    )
+    .eq("status", "published")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    throw new AppError(500, "tracks_load_failed", "Could not load published tracks.");
+  }
+
+  const tracks = data.map((track) => {
+    const milestones = track.milestones ?? [];
+    const projects = milestones.flatMap((milestone) => {
+      const relatedProjects = milestone.projects;
+      return !relatedProjects
+        ? []
+        : Array.isArray(relatedProjects)
+          ? relatedProjects
+          : [relatedProjects];
+    });
+    const totalXp = milestones.reduce((sum, milestone) => {
+      const relatedProjects = milestone.projects;
+      const milestoneProjects = !relatedProjects
+        ? []
+        : Array.isArray(relatedProjects)
+          ? relatedProjects
+          : [relatedProjects];
+      return (
+        sum +
+        Number(milestone.xp_value ?? 0) +
+        milestoneProjects.reduce((projectSum, project) => {
+          return projectSum + Number(project.xp_value ?? 0);
+        }, 0)
+      );
+    }, 0);
+
+    return {
+      id: track.id,
+      slug: track.slug,
+      title: track.title,
+      summary: track.summary,
+      difficulty: track.difficulty,
+      estimatedWeeks: track.estimated_weeks,
+      projectCount: projects.length,
+      totalXp,
+      domain: track.domains,
+    };
+  });
+
+  res.status(200).json({ tracks });
+});
+
+tracksRouter.get("/enrollments", requireMember, async (req, res) => {
+  const memberId = req.member?.id;
+  if (!memberId) {
+    throw new AppError(401, "unauthenticated", "Please log in.");
+  }
+
+  const { data, error } = await admin
+    .from("enrollments")
+    .select("id, track_id, status, enrolled_at, completed_at")
+    .eq("member_id", memberId)
+    .order("enrolled_at", { ascending: false });
+
+  if (error) {
+    throw new AppError(500, "enrollments_load_failed", "Could not load your enrollments.");
+  }
+
+  res.status(200).json({
+    enrollments: data.map((row) => ({
+      id: row.id,
+      trackId: row.track_id,
+      status: row.status,
+      enrolledAt: row.enrolled_at,
+      completedAt: row.completed_at,
+    })),
+  });
+});
+
+tracksRouter.post("/:trackId/enrol", requireMember, async (req, res) => {
+  const memberId = req.member?.id;
+  const trackId = getParam(req.params.trackId);
+  if (!memberId) {
+    throw new AppError(401, "unauthenticated", "Please log in.");
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(trackId)) {
+    throw new AppError(422, "invalid_track_id", "Provide a valid track ID.");
+  }
+
+  const { data, error } = await admin.rpc("enrol_track", {
+    p_member_id: memberId,
+    p_track_id: trackId,
+  });
+
+  if (error) {
+    const message = error.message ?? "Could not enrol in this track.";
+    if (message.includes("track_not_found")) {
+      throw new AppError(404, "track_not_found", "Published track not found.");
+    }
+    if (message.includes("inactive_member")) {
+      throw new AppError(403, "inactive_member", "Only active members can enrol in tracks.");
+    }
+    if (message.includes("already_enrolled")) {
+      throw new AppError(409, "already_enrolled", "You are already enrolled in this track.");
+    }
+    if (message.includes("already_completed")) {
+      throw new AppError(409, "already_completed", "You have already completed this track.");
+    }
+    if (message.includes("max_active_tracks_reached")) {
+      throw new AppError(
+        409,
+        "max_active_tracks_reached",
+        "You can only be enrolled in up to 2 active tracks at a time.",
+      );
+    }
+    throw new AppError(500, "enrol_failed", "Could not enrol in track.");
+  }
+  if (!data) {
+    throw new AppError(500, "enrol_failed", "Could not enrol in track.");
+  }
+
+  res.status(201).json({
+    enrollment: {
+      id: data.id,
+      trackId: data.track_id,
+      status: data.status,
+      enrolledAt: data.enrolled_at,
+      completedAt: data.completed_at,
+    },
+  });
+});
+
+tracksRouter.post("/:trackId/withdraw", requireMember, async (req, res) => {
+  const memberId = req.member?.id;
+  const trackId = getParam(req.params.trackId);
+  if (!memberId) {
+    throw new AppError(401, "unauthenticated", "Please log in.");
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(trackId)) {
+    throw new AppError(422, "invalid_track_id", "Provide a valid track ID.");
+  }
+
+  const { data, error } = await admin.rpc("withdraw_track", {
+    p_member_id: memberId,
+    p_track_id: trackId,
+  });
+
+  if (error) {
+    const message = error.message ?? "Could not withdraw from this track.";
+    if (message.includes("inactive_member")) {
+      throw new AppError(403, "inactive_member", "Only active members can withdraw from tracks.");
+    }
+    if (message.includes("not_enrolled")) {
+      throw new AppError(409, "not_enrolled", "You are not actively enrolled in this track.");
+    }
+    throw new AppError(500, "withdraw_failed", "Could not withdraw from track.");
+  }
+  if (!data) {
+    throw new AppError(500, "withdraw_failed", "Could not withdraw from track.");
+  }
+
+  res.status(200).json({
+    enrollment: {
+      id: data.id,
+      trackId: data.track_id,
+      status: data.status,
+      enrolledAt: data.enrolled_at,
+      completedAt: data.completed_at,
+    },
+  });
+});
+
 function getParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
