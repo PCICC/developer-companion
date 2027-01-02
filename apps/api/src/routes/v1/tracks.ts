@@ -104,8 +104,10 @@ tracksRouter.get("/enrollments", requireMember, async (req, res) => {
   });
 });
 
-// Return server-computed progress for a published track the member is actively
-// enrolled in. The service role bypasses RLS, so every query is scoped here.
+// Return server-computed progress for a published track the member is enrolled
+// in. Like the published-track browse route, visibility is not limited to a
+// member's own domain. The service role bypasses RLS, so progress remains
+// explicitly scoped to this authenticated member and enrollment.
 tracksRouter.get("/:trackId/progress", requireMember, async (req, res) => {
   const memberId = req.member?.id;
   const trackId = getParam(req.params.trackId);
@@ -116,17 +118,13 @@ tracksRouter.get("/:trackId/progress", requireMember, async (req, res) => {
 
   const { data: track, error: trackError } = await admin
     .from("tracks")
-    .select("id,title,summary,domain_id,domains(name)")
+    .select("id,title,summary,domains(name)")
     .eq("id", trackId)
     .eq("status", "published")
     .maybeSingle();
   if (trackError)
     throw new AppError(500, "track_progress_load_failed", "Could not load this track.");
   if (!track) throw new AppError(404, "track_not_found", "Published track not found.");
-
-  if (req.role !== "admin" && !req.domains?.some((domain) => domain.id === track.domain_id)) {
-    throw new AppError(404, "track_not_found", "Published track not found.");
-  }
 
   const { data: enrollment, error: enrollmentError } = await admin
     .from("enrollments")

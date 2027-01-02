@@ -10,18 +10,16 @@ vi.mock("../../lib/supabase", () => ({
 import { errorHandler } from "../../middleware/error";
 import { tracksRouter } from "./tracks";
 
-const memberId = "10000000-0000-4000-8000-000000000001";
-const trackId = "20000000-0000-4000-8000-000000000001";
+const memberId = "2dd28051-adc3-4417-84cd-3f4c9d54fe56";
+const trackId = "caac58d4-1149-4147-b930-ca2995dcd125";
 const milestoneId = "30000000-0000-4000-8000-000000000001";
 let server: Server;
 let endpoint: string;
 let enrolled = true;
-let inTrackDomain = true;
 
 describe("track progress route authorization", () => {
   beforeEach(async () => {
     enrolled = true;
-    inTrackDomain = true;
     mockGetUser.mockResolvedValue({ data: { user: { id: memberId } }, error: null });
     mockFrom.mockImplementation((table: string) => {
       if (table === "members")
@@ -41,7 +39,7 @@ describe("track progress route authorization", () => {
             eq: async () => ({
               data: [
                 {
-                  domain_id: inTrackDomain ? "domain" : "other-domain",
+                  domain_id: "353ff334-dc46-453f-940b-43349099454a",
                   role: "member",
                   is_primary: true,
                 },
@@ -60,7 +58,7 @@ describe("track progress route authorization", () => {
                     id: trackId,
                     title: "Track",
                     summary: null,
-                    domain_id: "domain",
+                    domain_id: "e442c3c6-cbc6-4e9d-b3dc-9e622cafdb19",
                     domains: { name: "Domain" },
                   },
                   error: null,
@@ -127,7 +125,7 @@ describe("track progress route authorization", () => {
       ),
   );
 
-  it("returns server-computed progress for the signed-in member's enrollment", async () => {
+  it("returns progress for the enrolled M2-6 track when its domain differs from the member's domain", async () => {
     const response = await fetch(endpoint, { headers: { Authorization: "Bearer member" } });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
@@ -143,12 +141,5 @@ describe("track progress route authorization", () => {
     const response = await fetch(endpoint, { headers: { Authorization: "Bearer member" } });
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ code: "track_enrollment_required" });
-  });
-
-  it("does not reveal progress outside the member's domain", async () => {
-    inTrackDomain = false;
-    const response = await fetch(endpoint, { headers: { Authorization: "Bearer member" } });
-    expect(response.status).toBe(404);
-    expect(await response.json()).toMatchObject({ code: "track_not_found" });
   });
 });
