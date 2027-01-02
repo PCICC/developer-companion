@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AppShell,
@@ -18,8 +19,10 @@ import {
   Progress,
   TrailChart,
 } from "@pcic/ui";
+import type { TrackMilestones } from "@pcic/shared";
 import { useAuth } from "../lib/auth/auth-context";
 import { createClient } from "@/lib/supabase/client";
+import { completeMilestone, fetchMemberMilestones, getAccessToken } from "../lib/milestones/api";
 
 export default function HomePage() {
   const router = useRouter();
@@ -29,6 +32,9 @@ export default function HomePage() {
 
   const [checkingAccess, setCheckingAccess] = useState(true);
   const [authorized, setAuthorized] = useState(false);
+  const [trailTrack, setTrailTrack] = useState<TrackMilestones | null>(null);
+  const [markingMilestone, setMarkingMilestone] = useState(false);
+  const [trailMessage, setTrailMessage] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -68,6 +74,20 @@ export default function HomePage() {
 
         if (result.status === "approved") {
           if (!cancelled) setAuthorized(true);
+          try {
+            const milestoneData = await fetchMemberMilestones(accessToken);
+            if (!cancelled && milestoneData.tracks.length > 0) {
+              const matched =
+                milestoneData.tracks.find(
+                  (t) =>
+                    t.domainName.toLowerCase() === activeTrack.toLowerCase() ||
+                    t.domainSlug === activeTrack,
+                ) ?? milestoneData.tracks[0];
+              if (matched) setTrailTrack(matched);
+            }
+          } catch {
+            // Keep fallback trail display if milestones cannot be fetched yet.
+          }
         } else {
           router.replace("/application-status");
         }
@@ -83,7 +103,57 @@ export default function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, [router]);
+  }, [router, activeTrack]);
+
+  const nextMilestone =
+    trailTrack?.milestones.find((m) => m.status !== "complete" && m.status !== "locked") ?? null;
+
+  async function handleCompleteNextMilestone() {
+    if (!nextMilestone || !trailTrack) return;
+    setTrailMessage("");
+    setMarkingMilestone(true);
+
+    try {
+      const accessToken = await getAccessToken();
+      if (!accessToken) {
+        router.replace("/login");
+        return;
+      }
+
+      const result = await completeMilestone(accessToken, nextMilestone.id);
+
+      setTrailTrack((prev) => {
+        if (!prev) return prev;
+        const updatedMilestones = prev.milestones.map((m) =>
+          m.id === nextMilestone.id
+            ? {
+                ...m,
+                status: result.milestoneProgress.status,
+                completedAt: result.milestoneProgress.completedAt,
+              }
+            : m,
+        );
+        return {
+          ...prev,
+          enrollmentStatus: result.trackCompleted
+            ? "completed"
+            : (prev.enrollmentStatus ?? "active"),
+          completedCount: updatedMilestones.filter((m) => m.status === "complete").length,
+          milestones: updatedMilestones,
+        };
+      });
+
+      setTrailMessage(
+        result.xpAwarded > 0
+          ? `Marked "${nextMilestone.title}" complete (+${String(result.xpAwarded)} XP).`
+          : `Marked "${nextMilestone.title}" complete.`,
+      );
+    } catch (err) {
+      setTrailMessage(err instanceof Error ? err.message : "Could not mark milestone complete.");
+    } finally {
+      setMarkingMilestone(false);
+    }
+  }
 
   if (checkingAccess || !authorized) {
     return <main className="mx-auto max-w-md p-6">Checking your membership access...</main>;
@@ -117,21 +187,76 @@ export default function HomePage() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <CardTitle>Your learning trail</CardTitle>
-                <Meta className="mt-0.5 block">{activeTrack} milestones</Meta>
+                <Meta className="mt-0.5 block">
+                  {trailTrack ? trailTrack.title : `${activeTrack} milestones`}
+                </Meta>
               </div>
-              <Badge variant="wait">In progress</Badge>
+              <div className="flex items-center gap-3">
+                <Link
+                  href="/milestones"
+                  className="text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                >
+                  All milestones →
+                </Link>
+                {trailTrack &&
+                trailTrack.totalCount > 0 &&
+                trailTrack.completedCount === trailTrack.totalCount ? (
+                  <Badge variant="ok">Completed</Badge>
+                ) : (
+                  <Badge variant="wait">In progress</Badge>
+                )}
+              </div>
             </div>
           </CardHeader>
           <CardContent className="overflow-x-auto pt-1 pb-4">
             <div className="mx-auto max-w-3xl">
               <TrailChart
-                milestones={["Research", "Design", "Build", "Launch"]}
-                completedCount={1}
-                doneInCurrent={2}
-                totalInCurrent={4}
-                showStart={false}
+                milestones={
+                  trailTrack && trailTrack.milestones.length > 0
+                    ? trailTrack.milestones.map((m) => m.title)
+                    : ["Research", "Design", "Build", "Launch"]
+                }
+                completedCount={trailTrack ? trailTrack.completedCount : 1}
+                doneInCurrent={trailTrack ? 0 : 2}
+                totalInCurrent={trailTrack ? 1 : 4}
+                showStart={trailTrack ? trailTrack.completedCount === 0 : false}
               />
             </div>
+
+            {trailTrack && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
+                <div className="text-sm text-muted-foreground">
+                  {nextMilestone ? (
+                    <>
+                      Next milestone:{" "}
+                      <strong className="font-semibold text-foreground">
+                        {nextMilestone.title}
+                      </strong>
+                      {nextMilestone.xpValue > 0 && (
+                        <span className="ml-2 font-mono text-xs text-primary">
+                          +{nextMilestone.xpValue} XP
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="font-semibold text-foreground">All milestones completed!</span>
+                  )}
+                  {trailMessage && (
+                    <span className="ml-3 text-xs font-medium text-primary">{trailMessage}</span>
+                  )}
+                </div>
+
+                {nextMilestone && (
+                  <Button
+                    size="sm"
+                    disabled={markingMilestone}
+                    onClick={handleCompleteNextMilestone}
+                  >
+                    {markingMilestone ? "Saving..." : "Mark milestone complete"}
+                  </Button>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
 
