@@ -8,6 +8,7 @@ set search_path = public, extensions, pg_catalog;
 do $$
 declare
   v_function oid := to_regprocedure('public.enrol_track(uuid,uuid)');
+  v_withdraw_function oid := to_regprocedure('public.withdraw_track(uuid,uuid)');
 begin
   if v_function is null then
     raise exception 'FAIL: public.enrol_track(uuid, uuid) does not exist';
@@ -45,6 +46,24 @@ begin
   end if;
   if position('pg_advisory_xact_lock' in pg_get_functiondef(v_function)) = 0 then
     raise exception 'FAIL: enrol_track does not take the per-member advisory lock';
+  end if;
+  if v_withdraw_function is null then
+    raise exception 'FAIL: public.withdraw_track(uuid, uuid) does not exist';
+  end if;
+  if not (select prosecdef from pg_proc where oid = v_withdraw_function)
+     or not coalesce(
+       (select proconfig @> array['search_path=pg_catalog'] from pg_proc where oid = v_withdraw_function),
+       false
+     ) then
+    raise exception 'FAIL: withdraw_track SECURITY DEFINER/search_path is not hardened';
+  end if;
+  if has_function_privilege('anon', v_withdraw_function, 'EXECUTE')
+     or has_function_privilege('authenticated', v_withdraw_function, 'EXECUTE')
+     or not has_function_privilege('service_role', v_withdraw_function, 'EXECUTE') then
+    raise exception 'FAIL: withdraw_track grants are not restricted to service_role';
+  end if;
+  if position('pg_advisory_xact_lock' in pg_get_functiondef(v_withdraw_function)) = 0 then
+    raise exception 'FAIL: withdraw_track does not take the per-member advisory lock';
   end if;
 
   raise notice 'PASS: function, SECURITY DEFINER/search_path, grants, RLS and member lock';
@@ -102,9 +121,12 @@ begin
     if sqlerrm <> 'max_active_tracks_reached' then raise; end if;
   end;
 
-  update public.enrollments
-     set status = 'withdrawn'
-   where member_id = v_member and track_id = v_track_2;
+  perform public.withdraw_track(v_member, v_track_2);
+  select status into v_status
+    from public.enrollments where member_id = v_member and track_id = v_track_2;
+  if v_status <> 'withdrawn' then
+    raise exception 'FAIL: active enrollment did not withdraw';
+  end if;
   select (public.enrol_track(v_member, v_track_2)).id into v_id;
   select status into v_status from public.enrollments where id = v_id;
   if v_status <> 'active' then
@@ -116,10 +138,10 @@ $$;
 
 -- Start with one active track, hold the same member lock, then release two
 -- competing enrol calls together. Exactly one may create the second active row.
-update public.enrollments
-   set status = 'withdrawn'
- where member_id = 'f2600000-0000-4000-8000-000000000001'
-   and track_id = 'f2600000-0000-4000-8000-000000000012';
+select public.withdraw_track(
+  'f2600000-0000-4000-8000-000000000001',
+  'f2600000-0000-4000-8000-000000000012'
+);
 
 create temp table m26_enrol_check_outcome (ok boolean not null, detail text not null);
 
@@ -128,6 +150,8 @@ declare
   v_member constant uuid := 'f2600000-0000-4000-8000-000000000001';
   v_track_2 constant uuid := 'f2600000-0000-4000-8000-000000000012';
   v_track_3 constant uuid := 'f2600000-0000-4000-8000-000000000013';
+  -- For local psql runs, set pcic.dblink_conninfo to a complete libpq string
+  -- (including password) at runtime. Without it, libpq can use .pgpass.
   v_connection text := coalesce(
     nullif(current_setting('pcic.dblink_conninfo', true), ''),
     format('dbname=%s user=%s', current_database(), current_user)

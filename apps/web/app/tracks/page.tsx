@@ -83,6 +83,7 @@ export default function TracksPage() {
   const [allDomains, setAllDomains] = useState(false);
   const [loading, setLoading] = useState(true);
   const [enrollingId, setEnrollingId] = useState<string | null>(null);
+  const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [usingMock, setUsingMock] = useState(false);
 
@@ -202,7 +203,7 @@ export default function TracksPage() {
   }, [allDomains, search, selectedDomain, tracks]);
 
   async function handleEnrol(trackId: string) {
-    if (enrollingId || enrolledTrackIds.has(trackId) || atLimit) return;
+    if (enrollingId || withdrawingId || enrolledTrackIds.has(trackId) || atLimit) return;
 
     setEnrollingId(trackId);
     setError(null);
@@ -244,6 +245,50 @@ export default function TracksPage() {
       setError("Network error while enrolling. Please try again.");
     } finally {
       setEnrollingId(null);
+    }
+  }
+
+  async function handleWithdraw(trackId: string) {
+    if (enrollingId || withdrawingId || !enrolledTrackIds.has(trackId)) return;
+
+    setWithdrawingId(trackId);
+    setError(null);
+
+    if (usingMock) {
+      setEnrollments((prev) =>
+        prev.map((enrollment) =>
+          enrollment.trackId === trackId ? { ...enrollment, status: "withdrawn" } : enrollment,
+        ),
+      );
+      setWithdrawingId(null);
+      return;
+    }
+
+    try {
+      const res = await fetch(`${API_V1_BASE}/tracks/${trackId}/withdraw`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken ?? ""}` },
+      });
+
+      const body = (await res.json().catch(() => ({}))) as {
+        enrollment?: Enrollment;
+        message?: string;
+      };
+
+      if (!res.ok || !body.enrollment) {
+        setError(body.message ?? "Could not withdraw from this track.");
+        return;
+      }
+
+      const updated = body.enrollment;
+      setEnrollments((prev) => [
+        ...prev.filter((enrollment) => enrollment.trackId !== trackId),
+        updated,
+      ]);
+    } catch {
+      setError("Network error while withdrawing. Please try again.");
+    } finally {
+      setWithdrawingId(null);
     }
   }
 
@@ -337,6 +382,7 @@ export default function TracksPage() {
             {filteredTracks.map((track) => {
               const isEnrolled = enrolledTrackIds.has(track.id);
               const isEnrolling = enrollingId === track.id;
+              const isWithdrawing = withdrawingId === track.id;
 
               return (
                 <Card key={track.id} className="flex flex-col justify-between">
@@ -367,14 +413,30 @@ export default function TracksPage() {
                       </span>
 
                       {isEnrolled ? (
-                        <Badge>Enrolled</Badge>
+                        <div className="flex items-center gap-2">
+                          <Badge>Enrolled</Badge>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={isWithdrawing || isEnrolling}
+                            onClick={() => void handleWithdraw(track.id)}
+                          >
+                            {isWithdrawing ? "Withdrawing..." : "Withdraw"}
+                          </Button>
+                        </div>
                       ) : (
                         <Button
                           size="sm"
-                          disabled={atLimit || isEnrolling}
+                          disabled={atLimit || isEnrolling || isWithdrawing}
                           onClick={() => void handleEnrol(track.id)}
                         >
-                          {isEnrolling ? "Enrolling..." : atLimit ? "Max 2 active" : "Enrol"}
+                          {isEnrolling
+                            ? "Enrolling..."
+                            : isWithdrawing
+                              ? "Withdrawing..."
+                              : atLimit
+                                ? "Max 2 active"
+                                : "Enrol"}
                         </Button>
                       )}
                     </div>

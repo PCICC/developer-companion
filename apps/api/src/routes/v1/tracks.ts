@@ -156,6 +156,46 @@ tracksRouter.post("/:trackId/enrol", requireMember, async (req, res) => {
   });
 });
 
+tracksRouter.post("/:trackId/withdraw", requireMember, async (req, res) => {
+  const memberId = req.member?.id;
+  const trackId = getParam(req.params.trackId);
+  if (!memberId) {
+    throw new AppError(401, "unauthenticated", "Please log in.");
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(trackId)) {
+    throw new AppError(422, "invalid_track_id", "Provide a valid track ID.");
+  }
+
+  const { data, error } = await admin.rpc("withdraw_track", {
+    p_member_id: memberId,
+    p_track_id: trackId,
+  });
+
+  if (error) {
+    const message = error.message ?? "Could not withdraw from this track.";
+    if (message.includes("inactive_member")) {
+      throw new AppError(403, "inactive_member", "Only active members can withdraw from tracks.");
+    }
+    if (message.includes("not_enrolled")) {
+      throw new AppError(409, "not_enrolled", "You are not actively enrolled in this track.");
+    }
+    throw new AppError(500, "withdraw_failed", "Could not withdraw from track.");
+  }
+  if (!data) {
+    throw new AppError(500, "withdraw_failed", "Could not withdraw from track.");
+  }
+
+  res.status(200).json({
+    enrollment: {
+      id: data.id,
+      trackId: data.track_id,
+      status: data.status,
+      enrolledAt: data.enrolled_at,
+      completedAt: data.completed_at,
+    },
+  });
+});
+
 function getParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
